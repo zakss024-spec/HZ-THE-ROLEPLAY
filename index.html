@@ -50,16 +50,16 @@
 
     <section id="game-hud" class="game-hud hidden">
       <div class="welcome-chip">Halo, <strong id="player-name">Player</strong></div>
-      <div class="location-chip"><span class="live-dot"></span> HZ CITY · PUBLIC</div>
-      <div class="controls-help">W A S D untuk bergerak · Space untuk lompat</div>
-      <div class="mobile-controls" aria-label="Kontrol gerak">
-        <button data-move="forward">▲</button>
-        <div>
-          <button data-move="left">◀</button>
-          <button data-move="back">▼</button>
-          <button data-move="right">▶</button>
-        </div>
+      <div class="location-chip"><span class="live-dot"></span> HZ CITY · <span id="online-count"></span></div>
+      <div class="controls-help">WASD gerak · Shift lari · Space lompat · F mobil · T chat · geser mouse untuk kamera</div>
+      <div id="action-hint" class="action-hint" role="status"></div>
+      <div id="stick" class="stick" aria-label="Joystick gerak"><span></span></div>
+      <div class="touch-buttons">
+        <button id="btn-car" type="button">Mobil</button>
+        <button id="btn-run" type="button">Lari</button>
+        <button id="btn-jump" type="button">Lompat</button>
       </div>
+      <button id="chat-toggle" class="chat-toggle hidden" type="button">Chat</button>
     </section>
 
     <aside id="chat-panel" class="chat-panel hidden">

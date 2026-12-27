@@ -36,7 +36,8 @@ input::placeholder{color:#60717c}
 .welcome-chip,.location-chip{position:absolute;top:0;padding:11px 14px;background:rgba(8,15,21,.72);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(10px);font-size:12px}
 .welcome-chip{left:0}.location-chip{right:0;font-size:10px;letter-spacing:1px}
 .controls-help{position:absolute;left:0;bottom:0;color:#c2d0d8;background:rgba(8,15,21,.6);padding:9px 12px;border-radius:8px;font-size:11px}
-.chat-panel{position:absolute;right:22px;top:145px;width:min(340px,calc(100vw - 32px));height:min(440px,calc(100vh - 190px));display:flex;flex-direction:column;background:rgba(8,15,21,.88);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(14px);overflow:hidden}
+.chat-panel.closed{display:none}
+.chat-panel{position:absolute;right:22px;top:172px;width:min(340px,calc(100vw - 32px));height:min(420px,calc(100vh - 215px));display:flex;flex-direction:column;background:rgba(8,15,21,.88);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(14px);overflow:hidden}
 .chat-heading{height:45px;flex:none;padding:0 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);font-size:11px;font-weight:800;letter-spacing:1px}
 .chat-heading>span{font-size:9px;color:var(--muted)}
 .chat-messages{padding:12px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px}
@@ -52,6 +53,20 @@ input::placeholder{color:#60717c}
 .chat-status{min-height:14px;margin:0;padding:0 12px 8px;font-size:10px;color:var(--muted)}
 .bottom-note{position:absolute;bottom:17px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;color:#84949e;white-space:nowrap}
 .bottom-note span{color:var(--accent);padding:0 5px}
-.mobile-controls{display:none;position:absolute;left:50%;bottom:28px;transform:translateX(-50%);pointer-events:auto;text-align:center}
-.mobile-controls button{width:43px;height:40px;margin:3px;border:1px solid var(--line);border-radius:9px;background:rgba(8,15,21,.7);color:white;touch-action:none}
-@media(max-width:700px){.topbar{height:58px;padding:0 15px}.brand{font-size:21px}.server-status{font-size:8px}.auth-card{padding:23px}.chat-panel{top:auto;bottom:65px;right:12px;width:min(290px,calc(100vw - 24px));height:245px}.game-hud{inset:70px 12px 55px}.location-chip{top:48px}.controls-help{display:none}.mobile-controls{display:block;bottom:5px}.bottom-note{bottom:12px;font-size:8px}.welcome-chip{font-size:11px}}
+#scene{z-index:0;touch-action:none}
+.topbar,.auth-panel,.chat-panel,.game-hud,.bottom-note{z-index:1}
+#game-root{user-select:none;-webkit-user-select:none}
+.message,input{user-select:text;-webkit-user-select:text}
+.action-hint{position:absolute;left:50%;top:56px;transform:translateX(-50%);white-space:nowrap;font-size:12px;background:rgba(8,15,21,.72);padding:7px 12px;border-radius:8px}
+.action-hint:empty{display:none}
+.chat-toggle{position:absolute;right:0;top:48px;pointer-events:auto;border:1px solid var(--line);border-radius:9px;background:rgba(8,15,21,.72);color:var(--text);padding:8px 14px;font-size:12px}
+.location-chip{top:0}
+.stick,.touch-buttons{display:none;position:absolute;bottom:0;pointer-events:auto;touch-action:none}
+.stick{left:0;width:112px;height:112px;border-radius:50%;border:1px solid var(--line);background:rgba(8,15,21,.45);place-items:center}
+.stick span{width:46px;height:46px;border-radius:50%;background:rgba(237,244,248,.55);pointer-events:none}
+.touch-buttons{right:0;gap:8px;align-items:flex-end}
+.touch-buttons button{width:58px;height:58px;border-radius:50%;border:1px solid var(--line);background:rgba(8,15,21,.65);color:#fff;font-size:11px;touch-action:none}
+.touch-buttons button.on{background:var(--accent);color:#07130f}
+@media(pointer:coarse){.stick{display:grid}.touch-buttons{display:flex}.controls-help,.bottom-note{display:none}.game-hud{bottom:18px}}
+@media(max-width:700px){.topbar{height:58px;padding:0 15px}.brand{font-size:21px}.server-status{font-size:8px}.auth-card{padding:23px}.game-hud{inset:70px 12px 18px}.chat-panel{top:165px;right:12px;width:calc(100vw - 24px);height:min(300px,calc(100dvh - 320px))}.controls-help,.bottom-note{display:none}.welcome-chip{font-size:11px}}
+@media(max-height:500px){.chat-panel{top:60px;height:calc(100dvh - 145px)}.auth-panel{overflow:auto;place-items:start center}}
