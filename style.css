@@ -70,3 +70,19 @@ input::placeholder{color:#60717c}
 @media(pointer:coarse){.stick{display:grid}.touch-buttons{display:flex}.controls-help,.bottom-note{display:none}.game-hud{bottom:18px}}
 @media(max-width:700px){.topbar{height:58px;padding:0 15px}.brand{font-size:21px}.server-status{font-size:8px}.auth-card{padding:23px}.game-hud{inset:70px 12px 18px}.chat-panel{top:165px;right:12px;width:calc(100vw - 24px);height:min(300px,calc(100dvh - 320px))}.controls-help,.bottom-note{display:none}.welcome-chip{font-size:11px}}
 @media(max-height:500px){.chat-panel{top:60px;height:calc(100dvh - 145px)}.auth-panel{overflow:auto;place-items:start center}}
+.money-chip{position:absolute;left:0;top:48px;padding:8px 12px;background:rgba(8,15,21,.72);border:1px solid var(--line);border-radius:10px;font-size:13px;font-weight:800;color:var(--accent)}
+.minimap{position:absolute;left:0;top:94px;width:150px;height:150px;border-radius:50%;border:2px solid var(--line);background:#59604f;opacity:.92}
+.side-buttons{position:absolute;right:70px;top:46px;display:flex;gap:6px;pointer-events:auto}
+.side-buttons button,.pop-menu button,.job-bar button{border:1px solid var(--line);border-radius:9px;background:rgba(8,15,21,.82);color:var(--text);padding:8px 14px;font-size:12px}
+.chat-toggle{top:46px}
+.pop-menu{position:absolute;right:0;top:88px;z-index:3;display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;pointer-events:auto}
+.swatch-row{display:flex;align-items:center;gap:6px;font-size:11px}
+.swatch-row span{width:48px}
+.pop-menu .swatch-row button{width:26px;height:26px;padding:0;border-radius:50%}
+.pop-menu .swatch-row button.on{outline:2px solid var(--accent);outline-offset:1px}
+.job-bar{position:absolute;left:50%;bottom:130px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;white-space:nowrap;pointer-events:auto}
+.job-bar span{font-size:12px;background:rgba(8,15,21,.82);padding:8px 12px;border-radius:8px}
+.job-bar span:empty{display:none}
+.chat-panel{z-index:4}
+@media(max-width:700px){.location-chip{top:0;padding:9px 10px}.chat-toggle{top:46px}.pop-menu{top:88px}.minimap{width:112px;height:112px}.chat-panel{top:250px;height:min(300px,calc(100dvh - 400px))}}
+@media(max-height:500px){.minimap{width:96px;height:96px;left:126px;top:0}.job-bar{bottom:6px}.chat-panel{top:60px;height:calc(100dvh - 145px)}}

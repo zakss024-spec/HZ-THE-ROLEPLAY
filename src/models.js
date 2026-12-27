@@ -24,10 +24,21 @@ const group = (parent, x, y, z = 0) => {
   return g;
 };
 
-export function createCharacter(shirt = 0x4f6272) {
+// Pilihan penampilan. Yang dikirim ke pemain lain hanya nomornya.
+export const PALETTE = {
+  shirt: [0x6d88a3, 0xa8825f, 0x8f4a4a, 0x5f7a5a, 0xd8d4cb, 0x34363b],
+  pants: [0x3a4452, 0x2b2c2f, 0x6b5d48, 0x56626b, 0x4a3b33],
+  hair: [0x241c18, 0x4a3020, 0x7a5a34, 0x9a9a96, 0x111214],
+};
+export const cleanLook = (look) => Object.fromEntries(Object.entries(PALETTE).map(
+  ([k, list]) => [k, Number.isInteger(look?.[k]) && look[k] >= 0 && look[k] < list.length ? look[k] : 0],
+));
+
+export function createCharacter(look) {
+  const pick = cleanLook(look);
   const root = new THREE.Group();
-  const skin = mat(0xb98a6c), hair = mat(0x241c18, { roughness: 0.95 });
-  const top = mat(shirt, { map: cloth }), pants = mat(0x3a4452, { map: cloth });
+  const skin = mat(0xb98a6c), hair = mat(PALETTE.hair[pick.hair], { roughness: 0.95 });
+  const top = mat(PALETTE.shirt[pick.shirt], { map: cloth }), pants = mat(PALETTE.pants[pick.pants], { map: cloth });
   const shoe = mat(0x222326, { roughness: 0.6 }), dark = mat(0x1d1714);
 
   // Badan dibentuk dari satu lengkungan: pinggang ramping, dada dan bahu lebar.
@@ -156,4 +167,87 @@ export function createNameTag(name) {
   sprite.scale.set(2.6, 0.52, 1);
   sprite.position.y = 2.5;
   return sprite;
+}
+
+// Posisi duduk di motor
+export function poseRiding(c) {
+  c.legs.forEach((l, i) => { l.rotation.x = -1.35; l.rotation.z = (i ? 1 : -1) * 0.12; });
+  c.knees.forEach((k) => { k.rotation.x = 1.35; });
+  c.arms.forEach((a) => { a.rotation.x = -0.95; });
+  c.elbows.forEach((e) => { e.rotation.x = -0.35; });
+}
+export function resetPose(c) {
+  [...c.legs, ...c.knees, ...c.arms, ...c.elbows].forEach((p) => { p.rotation.x = 0; });
+  c.legs.forEach((l) => { l.rotation.z = 0; });
+}
+
+export function createMotor(color = 0x8f3b3b) {
+  const bike = new THREE.Group();
+  const paint = mat(color, { roughness: 0.35, metalness: 0.35 });
+  const trim = mat(0x191a1c, { roughness: 0.7 });
+  const chrome = mat(0xb9bcc0, { roughness: 0.3, metalness: 0.7 });
+  const tire = new THREE.TorusGeometry(0.27, 0.08, 12, 28).rotateY(Math.PI / 2);
+  for (const z of [-0.68, 0.72]) {
+    add(bike, tire, trim, 0, 0.35, z);
+    add(bike, new THREE.CylinderGeometry(0.11, 0.11, 0.16, 16).rotateZ(Math.PI / 2), chrome, 0, 0.35, z);
+  }
+  add(bike, capsule(0.2, 0.55).rotateX(Math.PI / 2), paint, 0, 0.62, -0.22).scale.set(1, 0.9, 1);
+  add(bike, capsule(0.14, 0.62).rotateX(Math.PI / 2), trim, 0, 0.86, -0.3).scale.set(1.1, 0.55, 1);  // jok
+  add(bike, capsule(0.17, 0.35), paint, 0, 0.72, 0.5).rotation.x = -0.35;                            // tameng depan
+  add(bike, capsule(0.09, 0.3).rotateX(Math.PI / 2), trim, 0, 0.36, 0.05);                           // mesin
+  add(bike, new THREE.CylinderGeometry(0.035, 0.035, 0.85, 10), chrome, 0, 0.72, 0.65).rotation.x = -0.35;
+  add(bike, new THREE.CylinderGeometry(0.025, 0.025, 0.7, 10).rotateZ(Math.PI / 2), chrome, 0, 1.14, 0.48);
+  add(bike, ball(0.1), mat(0xe8e3c8, { emissive: 0x555040 }), 0, 1.02, 0.6);
+  add(bike, new THREE.CylinderGeometry(0.05, 0.06, 0.6, 10).rotateX(Math.PI / 2), chrome, 0.2, 0.4, -0.55);
+  return bike;
+}
+
+function signBoard(text, w, h, bg) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const g = canvas.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#f1ead8';
+  g.font = 'bold 34px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 128, 34, 240);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map }));
+}
+
+// Warung dan pos ronda menghadap +z
+export function createWarung() {
+  const g = new THREE.Group();
+  const wood = mat(0x7a5a3c), dark = mat(0x4e3a29);
+  add(g, new THREE.BoxGeometry(3.6, 2.4, 0.15), mat(0x8a7a5c), 0, 1.2, -1.2);
+  for (const x of [-1.75, 1.75]) add(g, new THREE.BoxGeometry(0.12, 2.4, 1), wood, x, 1.2, -0.7);
+  add(g, new THREE.BoxGeometry(3.6, 0.95, 0.5), wood, 0, 0.48, 0.45);
+  add(g, new THREE.BoxGeometry(3.75, 0.09, 0.65), dark, 0, 0.99, 0.45);
+  for (const y of [1.35, 1.95]) add(g, new THREE.BoxGeometry(3.4, 0.07, 0.35), dark, 0, y, -0.95);
+  const goods = [0xa8483c, 0xc29a45, 0x5d7c58, 0x4f6d8a, 0xd0c7b2];
+  for (let i = 0; i < 24; i++) {
+    add(g, new THREE.CylinderGeometry(0.09, 0.09, 0.32, 10), mat(goods[i % goods.length]), -1.5 + (i % 12) * 0.27, i < 12 ? 1.55 : 2.15, -0.95);
+  }
+  for (const x of [-1.2, -0.6, 0.9]) add(g, new THREE.CylinderGeometry(0.17, 0.17, 0.34, 14), mat(0xbcd0cf, { transparent: true, opacity: 0.6 }), x, 1.2, 0.45);
+  add(g, new THREE.BoxGeometry(4, 0.1, 2.5), mat(0x76493b), 0, 2.55, -0.15).rotation.x = 0.14;
+  const sign = signBoard('WARUNG BU HZ', 2.8, 0.55, '#7c3b33');
+  sign.position.set(0, 2.6, 1.14);
+  g.add(sign);
+  return g;
+}
+
+export function createPosRonda() {
+  const g = new THREE.Group();
+  const wood = mat(0x7a5a3c), green = mat(0x55704f);
+  add(g, new THREE.BoxGeometry(2.8, 0.18, 2.4), wood, 0, 0.55, 0);
+  for (const x of [-1.25, 1.25]) for (const z of [-1.05, 1.05]) add(g, new THREE.BoxGeometry(0.14, 2.5, 0.14), wood, x, 1.25, z);
+  for (const x of [-1.3, 1.3]) add(g, new THREE.BoxGeometry(0.09, 0.55, 2.2), green, x, 0.95, 0);
+  add(g, new THREE.BoxGeometry(2.6, 0.55, 0.09), green, 0, 0.95, -1.1);
+  add(g, new THREE.ConeGeometry(2.3, 0.9, 4).rotateY(Math.PI / 4), mat(0x8a4f3a), 0, 2.93, 0);
+  add(g, capsule(0.14, 0.55), mat(0x5e422b), 0.9, 1.85, 1.05);   // kentongan
+  const sign = signBoard('POS RONDA', 1.7, 0.42, '#3f5a3c');
+  sign.position.set(-0.2, 2.3, 1.14);
+  g.add(sign);
+  return g;
 }

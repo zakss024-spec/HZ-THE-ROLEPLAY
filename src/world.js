@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import * as tex from './textures.js';
+import { createWarung, createPosRonda } from './models.js';
 
 export const LIMIT = 100;          // batas peta
 export const colliders = [];       // kotak gedung: {minX,maxX,minZ,maxZ}
+export const places = [];          // warung & pos ronda, untuk peta
+// Blok yang satu gedungnya diganti: 'cx,cz,ox,oz'
+const SPECIAL = {
+  '-16,16,5,-5': 'warung', '16,-16,-5,5': 'warung', '-48,-16,5,5': 'warung', '48,48,-5,-5': 'warung',
+  '-16,-16,5,5': 'pos', '48,-48,-5,5': 'pos',
+};
 
 // Acak berbasis seed supaya semua pemain melihat kota yang sama.
 let seed = 1337;
@@ -55,6 +62,8 @@ export function buildCity(scene) {
       flat(scene, 23, 23, pavement, cx, 0.04, cz, 4); // trotoar
       if (cx === 16 && cz === 16) { park(scene, cx, cz, grass); continue; }
       for (const [ox, oz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
+        const special = SPECIAL[`${cx},${cz},${ox},${oz}`];
+        if (special) { stall(scene, special, cx + ox, cz + oz * 1.5, oz > 0 ? 1 : -1); continue; }
         const w = 6 + rand() * 2.5, d = 6 + rand() * 2.5;
         const floors = 2 + Math.floor(rand() * 4), h = floors * 2.8;
         const x = cx + ox, z = cz + oz;
@@ -82,6 +91,16 @@ export function buildCity(scene) {
   }
 }
 
+function stall(scene, type, x, z, face) {
+  const model = type === 'warung' ? createWarung() : createPosRonda();
+  model.position.set(x, 0.05, z);
+  model.rotation.y = face > 0 ? 0 : Math.PI;
+  scene.add(model);
+  const w = type === 'warung' ? 1.9 : 1.45, d = 1.25;
+  colliders.push({ minX: x - w, maxX: x + w, minZ: z - d, maxZ: z + d });
+  places.push({ type, x, z });
+}
+
 function park(scene, cx, cz, grass) {
   flat(scene, 20, 20, grass, cx, 0.06, cz, 4);
   const barkMat = mat(0xffffff, tex.bark()), leafMat = mat(0xffffff, tiled(tex.leaves(), 3, 2));
@@ -101,6 +120,7 @@ function park(scene, cx, cz, grass) {
     }
     colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 });
   }
+  stall(scene, 'pos', cx, cz - 8, -1);
 }
 
 // Banyak kotak kecil digambar sekaligus supaya ringan di HP.

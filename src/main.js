@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { createGame } from './game.js';
+import { createJobs } from './jobs.js';
+import { createMinimap } from './minimap.js';
+import { PALETTE, cleanLook } from './models.js';
 
 // Public browser credentials. Never put a Supabase service_role/secret key here.
 const SUPABASE_URL = 'https://bekmfbkuagqseophchcr.supabase.co';
@@ -33,11 +36,70 @@ function setChat(open, focus = false) {
 chatToggle.addEventListener('click', () => { setChat(chatPanel.classList.contains('closed')); chatToggle.blur(); });
 chatInput.addEventListener('keydown', (e) => { if (e.code === 'Escape') chatInput.blur(); });
 
+let jobs = null;
+let drawMap = null;
+let mapTimer = 0;
+
 const game = createGame($('scene'), {
+  onFrame: (dt) => {
+    if (!currentUser || !jobs) return;
+    jobs.update(dt);
+    mapTimer -= dt;
+    if (mapTimer <= 0) { mapTimer = 0.06; drawMap(jobs.target); }
+  },
   isActive: () => Boolean(currentUser),
   onChatKey: () => setChat(true, true),
   onHint: (text) => { if (hint.textContent !== text) hint.textContent = text; },
 });
+
+jobs = createJobs({ supabase, game, ui: { money: $('money'), status: $('job-status'), cancel: $('job-cancel') } });
+drawMap = createMinimap($('minimap'), game);
+
+// ----- Menu kerja dan baju -----
+const jobMenu = $('job-menu');
+const lookMenu = $('look-menu');
+const toggleMenu = (menu) => {
+  const open = menu.classList.contains('hidden');
+  jobMenu.classList.add('hidden');
+  lookMenu.classList.add('hidden');
+  menu.classList.toggle('hidden', !open);
+  if (open) setChat(false);
+};
+$('job-btn').addEventListener('click', (e) => { toggleMenu(jobMenu); e.currentTarget.blur(); });
+$('look-btn').addEventListener('click', (e) => { toggleMenu(lookMenu); e.currentTarget.blur(); });
+jobMenu.querySelectorAll('[data-job]').forEach((button) => button.addEventListener('click', () => {
+  jobs.start(button.dataset.job);
+  jobMenu.classList.add('hidden');
+  button.blur();
+}));
+$('job-cancel').addEventListener('click', () => jobs.cancel());
+
+let look = cleanLook();
+const swatches = [];
+function applyLook(next) {
+  look = cleanLook(next);
+  game.setLook(look);
+  for (const { part, index, button } of swatches) button.classList.toggle('on', look[part] === index);
+}
+for (const [part, label] of [['shirt', 'Baju'], ['pants', 'Celana'], ['hair', 'Rambut']]) {
+  const row = document.createElement('div');
+  row.className = 'swatch-row';
+  row.append(Object.assign(document.createElement('span'), { textContent: label }));
+  PALETTE[part].forEach((color, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.style.background = '#' + color.toString(16).padStart(6, '0');
+    button.setAttribute('aria-label', `${label} ${index + 1}`);
+    button.addEventListener('click', () => {
+      applyLook({ ...look, [part]: index });
+      button.blur();
+      supabase.auth.updateUser({ data: { look } });   // tersimpan di akun
+    });
+    swatches.push({ part, index, button });
+    row.append(button);
+  });
+  lookMenu.append(row);
+}
 
 // ----- Pemain lain (Supabase Realtime broadcast) -----
 const sessionId = crypto.randomUUID();
@@ -74,6 +136,8 @@ function showSignedIn(user) {
   logoutButton.classList.remove('hidden');
   setChat(innerWidth > 900 && innerHeight > 500);
   chatToggle.classList.remove('hidden');
+  applyLook(user.user_metadata?.look);
+  jobs.loadMoney();
   loadChat();
   subscribeToChat();
   joinCity();
@@ -81,6 +145,9 @@ function showSignedIn(user) {
 
 function showSignedOut() {
   currentUser = null;
+  jobs.cancel();
+  jobMenu.classList.add('hidden');
+  lookMenu.classList.add('hidden');
   authPanel.classList.remove('hidden');
   gameHud.classList.add('hidden');
   chatPanel.classList.add('hidden');

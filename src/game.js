@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { buildCity, collide } from './world.js';
-import { createCharacter, animateCharacter, createCar, createNameTag } from './models.js';
+import { createCharacter, animateCharacter, createCar, createMotor, createNameTag, poseRiding, resetPose, cleanLook } from './models.js';
 import { initInput, keys, stick, look, touch, consume } from './input.js';
 
-export function createGame(host, { isActive, onChatKey, onHint }) {
+const KINDS = {
+  car: { code: 1, make: createCar, max: 22, accel: 10, turn: 2, radius: 1.1, ends: 1.2, side: 1.9 },
+  motor: { code: 2, make: createMotor, max: 19, accel: 13, turn: 2.6, radius: 0.55, ends: 0.6, side: 1.1 },
+};
+
+export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 220);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -19,18 +24,22 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
   Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 110 });
   scene.add(sun, sun.target);
 
-  const me = createCharacter(0x6d88a3);
+  let look_ = cleanLook();
+  let me = createCharacter(look_);
   me.group.position.set(2.5, 0, 8);
   me.group.rotation.y = Math.PI;
   scene.add(me.group);
 
-  // Mobil parkir (belum disinkronkan antar pemain)
-  const cars = [[-2.2, 2, 0x6b3f3f], [-2.2, -12, 0x3f556b], [12, 2.2, 0x8a8a84], [-34.2, 14, 0x4d5c47]].map(([x, z, color]) => {
-    const mesh = createCar(color);
+  // Kendaraan parkir (belum disinkronkan antar pemain)
+  const cars = [
+    ['car', -2.2, 2, 0x6b3f3f], ['car', -2.2, -12, 0x3f556b], ['car', 12, 2.2, 0x8a8a84], ['car', -34.2, 14, 0x4d5c47],
+    ['motor', 6.2, 6, 0x8f3b3b], ['motor', 6.2, 9, 0x35506b], ['motor', -26, 5.4, 0x2f2f33], ['motor', 38, -26.5, 0x5b6b45],
+  ].map(([kind, x, z, color]) => {
+    const mesh = KINDS[kind].make(color);
     mesh.position.set(x, 0, z);
-    mesh.rotation.y = x === 12 ? Math.PI / 2 : Math.PI;
+    mesh.rotation.y = z === 2.2 || z === 5.4 ? Math.PI / 2 : Math.PI;
     scene.add(mesh);
-    return { mesh, color, speed: 0 };
+    return { kind, mesh, color, speed: 0 };
   });
 
   initInput({ canvas: renderer.domElement, isActive, onChatKey });
@@ -40,21 +49,31 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
   let vy = 0;
   const focus = new THREE.Vector3();
   const remotes = new Map();
-  const near = () => cars.find((c) => c.mesh.position.distanceTo(me.group.position) < 3.4);
+  const near = () => cars
+    .filter((c) => c.mesh.position.distanceTo(me.group.position) < (c.kind === 'car' ? 3.4 : 2.2))
+    .sort((a, b) => a.mesh.position.distanceTo(me.group.position) - b.mesh.position.distanceTo(me.group.position))[0];
+
+  // Karakter duduk di atas motor, atau disembunyikan di dalam mobil.
+  function seat(character, root, kind) {
+    resetPose(character);
+    character.group.visible = kind !== 'car';
+    if (kind === 'motor') poseRiding(character);
+  }
 
   function toggleCar() {
     if (driving) {
       if (Math.abs(driving.speed) > 3) return; // harus pelan dulu
       const h = driving.mesh.rotation.y;
       const p = me.group.position.copy(driving.mesh.position);
-      p.x += Math.cos(h) * 1.9; p.z -= Math.sin(h) * 1.9;
+      const side = KINDS[driving.kind].side;
+      p.x += Math.cos(h) * side; p.z -= Math.sin(h) * side;
       collide(p, 0.45);
       driving.speed = 0;
       driving = null;
-      me.group.visible = true;
+      seat(me, me.group, null);
     } else if (near()) {
       driving = near();
-      me.group.visible = false;
+      seat(me, me.group, driving.kind);
       me.group.position.y = 0;
       vy = 0;
     }
@@ -80,42 +99,46 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
     p.y = Math.max(0, p.y + vy * dt);
     if (p.y === 0) vy = 0;
     collide(p, 0.45);
-    for (const c of cars) {
+    for (const v of cars) {
+      const c = { mesh: v.mesh, r: v.kind === 'car' ? 1.6 : 0.8 };
       const dx = p.x - c.mesh.position.x, dz = p.z - c.mesh.position.z, d = Math.hypot(dx, dz);
-      if (d < 1.6 && d > 0.001) { p.x += (dx / d) * (1.6 - d); p.z += (dz / d) * (1.6 - d); }
+      if (d < c.r && d > 0.001) { p.x += (dx / d) * (c.r - d); p.z += (dz / d) * (c.r - d); }
     }
     animateCharacter(me, speed, p.y > 0, dt);
   }
 
   function drive(ix, iz, dt) {
-    const car = driving, m = car.mesh;
+    const car = driving, m = car.mesh, spec = KINDS[car.kind];
     const gas = -iz;
-    if (gas > 0.1) car.speed += (car.speed < 0 ? 24 : 10) * gas * dt;
+    if (gas > 0.1) car.speed += (car.speed < 0 ? 24 : spec.accel) * gas * dt;
     else if (gas < -0.1) car.speed += (car.speed > 0 ? 24 : 7) * gas * dt;
     else car.speed *= Math.exp(-0.9 * dt);
     if (keys.has('Space')) car.speed *= Math.exp(-5 * dt); // rem tangan
     consume('Space');
-    car.speed = THREE.MathUtils.clamp(car.speed, -7, 22);
-    m.rotation.y -= ix * dt * 2 * THREE.MathUtils.clamp(car.speed / 7, -1, 1);
+    car.speed = THREE.MathUtils.clamp(car.speed, -7, spec.max);
+    m.rotation.y -= ix * dt * spec.turn * THREE.MathUtils.clamp(car.speed / 7, -1, 1);
     const h = m.rotation.y;
     m.position.x += Math.sin(h) * car.speed * dt;
     m.position.z += Math.cos(h) * car.speed * dt;
     // Dua titik tabrak: depan dan belakang
     let hit = false;
-    for (const off of [1.2, -1.2]) {
+    for (const off of [spec.ends, -spec.ends]) {
       const pt = { x: m.position.x + Math.sin(h) * off, z: m.position.z + Math.cos(h) * off };
       const bx = pt.x, bz = pt.z;
       for (const other of cars) {
         if (other === car) continue;
         const dx = pt.x - other.mesh.position.x, dz = pt.z - other.mesh.position.z, d = Math.hypot(dx, dz);
-        if (d < 2.4 && d > 0.001) { pt.x += (dx / d) * (2.4 - d); pt.z += (dz / d) * (2.4 - d); hit = true; }
+        const gap = spec.radius + KINDS[other.kind].radius + 0.2;
+        if (d < gap && d > 0.001) { pt.x += (dx / d) * (gap - d); pt.z += (dz / d) * (gap - d); hit = true; }
       }
-      if (collide(pt, 1.1)) hit = true;
+      if (collide(pt, spec.radius)) hit = true;
       m.position.x += pt.x - bx;
       m.position.z += pt.z - bz;
     }
     if (hit) car.speed *= Math.exp(-8 * dt);
     me.group.position.set(m.position.x, 0, m.position.z);
+    me.group.rotation.y = h;
+    if (car.kind === 'motor') me.group.position.set(m.position.x - Math.sin(h) * 0.25, -0.06, m.position.z - Math.cos(h) * 0.25);
     if (lookIdle > 1.5) {
       const diff = h + Math.PI - yaw;
       yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-3 * dt));
@@ -138,7 +161,7 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
     iz = THREE.MathUtils.clamp(iz, -1, 1);
     if (consume('KeyF') && active) toggleCar();
     if (driving) drive(ix, iz, dt); else walk(ix, iz, dt);
-    onHint(!active ? '' : driving ? `${Math.round(Math.abs(driving.speed) * 3.6)} km/jam · F untuk turun` : near() ? 'Tekan F / tombol mobil untuk naik' : '');
+    onHint(!active ? '' : driving ? `${Math.round(Math.abs(driving.speed) * 3.6)} km/jam · F untuk turun` : near() ? 'Tekan F / tombol Naik untuk berkendara' : '');
 
     focus.copy(driving ? driving.mesh.position : me.group.position);
     focus.y += 1.6;
@@ -165,8 +188,9 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
       const turn = r.heading - r.root.rotation.y;
       r.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * ease;
       const moved = Math.hypot(r.root.position.x - before.x, r.root.position.z - before.z) / Math.max(dt, 0.001);
-      animateCharacter(r.character, Math.min(moved, 8), r.root.position.y > 0.1, dt);
+      if (!r.kind) animateCharacter(r.character, Math.min(moved, 8), r.root.position.y > 0.1, dt);
     }
+    onFrame?.(dt);
   }
 
   const clock = new THREE.Clock();
@@ -181,30 +205,55 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
   });
 
   return {
+    scene,
+    // Keadaan untuk pekerjaan dan peta
+    info() {
+      const o = driving ? driving.mesh : me.group;
+      return { pos: o.position, heading: o.rotation.y, vehicle: driving?.kind || null, speed: driving ? Math.abs(driving.speed) : 0 };
+    },
+    vehicles: () => cars.map((c) => ({ x: c.mesh.position.x, z: c.mesh.position.z, kind: c.kind })),
+    others: () => [...remotes.values()].map((r) => ({ x: r.root.position.x, z: r.root.position.z })),
+    attach(object) { (driving ? driving.mesh : me.group).add(object); },
+    setLook(next) {
+      look_ = cleanLook(next);
+      const fresh = createCharacter(look_);
+      fresh.group.position.copy(me.group.position);
+      fresh.group.rotation.y = me.group.rotation.y;
+      scene.remove(me.group);
+      me = fresh;
+      scene.add(me.group);
+      seat(me, me.group, driving?.kind);
+    },
     getState() {
       const o = driving ? driving.mesh : me.group;
-      return { x: o.position.x, y: o.position.y, z: o.position.z, h: o.rotation.y, car: driving ? driving.color : 0 };
+      return { x: o.position.x, y: o.position.y, z: o.position.z, h: o.rotation.y, v: driving ? KINDS[driving.kind].code : 0, c: driving ? driving.color : 0, look: look_ };
     },
     updateRemote(id, name, s) {
       if (![s.x, s.y, s.z, s.h].every(Number.isFinite)) return;
+      const look = cleanLook(s.look), lookKey = Object.values(look).join();
       let r = remotes.get(id);
+      if (r && r.lookKey !== lookKey) { this.removeRemote(id); r = null; }
       if (!r) {
         const root = new THREE.Group();
-        const character = createCharacter(0xa8825f);
+        const character = createCharacter(look);
         root.add(character.group, createNameTag(name));
         root.position.set(s.x, s.y, s.z);
         root.rotation.y = s.h;
         scene.add(root);
-        r = { root, character, car: null, carColor: 0, target: new THREE.Vector3(), heading: s.h };
+        r = { root, character, lookKey, kind: null, ride: null, rideKey: '', target: new THREE.Vector3(), heading: s.h };
         remotes.set(id, r);
       }
-      const color = Number.isInteger(s.car) ? s.car : 0;
-      if (color !== r.carColor) {
-        if (r.car) r.root.remove(r.car);
-        r.car = color ? createCar(color) : null;
-        if (r.car) r.root.add(r.car);
-        r.character.group.visible = !color;
-        r.carColor = color;
+      const kind = s.v === 1 ? 'car' : s.v === 2 ? 'motor' : null;
+      const color = Number.isInteger(s.c) ? s.c & 0xffffff : 0;
+      const rideKey = kind ? `${kind}${color}` : '';
+      if (rideKey !== r.rideKey) {
+        if (r.ride) r.root.remove(r.ride);
+        r.ride = kind ? KINDS[kind].make(color) : null;
+        if (r.ride) r.root.add(r.ride);
+        seat(r.character, r.character.group, kind);
+        r.character.group.position.set(0, kind === 'motor' ? -0.06 : 0, kind === 'motor' ? -0.25 : 0);
+        r.kind = kind;
+        r.rideKey = rideKey;
       }
       r.target.set(s.x, s.y, s.z);
       r.heading = s.h;

@@ -51,11 +51,23 @@
     <section id="game-hud" class="game-hud hidden">
       <div class="welcome-chip">Halo, <strong id="player-name">Player</strong></div>
       <div class="location-chip"><span class="live-dot"></span> HZ CITY · <span id="online-count"></span></div>
-      <div class="controls-help">WASD gerak · Shift lari · Space lompat · F mobil · T chat · geser mouse untuk kamera</div>
+      <div class="controls-help">WASD gerak · Shift lari · Space lompat · F naik/turun · T chat · geser mouse untuk kamera</div>
+      <div class="money-chip" id="money">Rp 0</div>
+      <canvas id="minimap" class="minimap" aria-label="Peta kecil"></canvas>
+      <div class="side-buttons">
+        <button id="job-btn" type="button">Kerja</button>
+        <button id="look-btn" type="button">Baju</button>
+      </div>
+      <div id="job-menu" class="pop-menu hidden">
+        <button type="button" data-job="ojek">Ojek (pakai motor)</button>
+        <button type="button" data-job="kurir">Kurir paket</button>
+      </div>
+      <div id="look-menu" class="pop-menu hidden"></div>
+      <div class="job-bar"><span id="job-status" role="status"></span><button id="job-cancel" class="hidden" type="button">Batal</button></div>
       <div id="action-hint" class="action-hint" role="status"></div>
       <div id="stick" class="stick" aria-label="Joystick gerak"><span></span></div>
       <div class="touch-buttons">
-        <button id="btn-car" type="button">Mobil</button>
+        <button id="btn-car" type="button">Naik</button>
         <button id="btn-run" type="button">Lari</button>
         <button id="btn-jump" type="button">Lompat</button>
       </div>

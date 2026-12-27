@@ -9,6 +9,10 @@ HZ: The Roleplay adalah prototype game roleplay 3D berbasis web yang dikembangka
 - Karakter beranimasi: jalan, lari, lompat, tidak tembus gedung.
 - Kamera third-person yang bisa diputar dan di-zoom.
 - Mobil yang bisa dinaiki dan dikendarai.
+- Motor, warung, dan pos ronda.
+- Pilih warna baju, celana, dan rambut (tersimpan di akun).
+- Kerja ojek dan kurir; upah dihitung dan disimpan di server (tabel `hz_players`).
+- Peta kecil di pojok layar.
 - Pemain lain terlihat bergerak (Supabase Realtime broadcast).
 - Registrasi, login, dan global chat.
 
@@ -19,7 +23,7 @@ HZ: The Roleplay adalah prototype game roleplay 3D berbasis web yang dikembangka
 | Gerak / setir | WASD | Joystick |
 | Lari | Shift | Tombol Lari |
 | Lompat / rem tangan | Space | Tombol Lompat |
-| Naik / turun mobil | F | Tombol Mobil |
+| Naik / turun mobil atau motor | F | Tombol Naik |
 | Chat | T | Tombol Chat |
 | Kamera | Geser mouse, scroll untuk zoom | Geser layar |
 
@@ -43,4 +47,4 @@ Tabel `public.global_chat` dan kebijakan RLS telah dibuat melalui migration Supa
 
 ## Catatan pengembangan
 
-Ini masih tahap awal, bukan game open-world final. Sistem pekerjaan, inventori, penyimpanan karakter akan dikembangkan bertahap. Jangan menganggap data game kompetitif aman hanya dari validasi client; posisi pemain lain saat ini dikirim langsung dari client, dan posisi mobil parkir belum disinkronkan; aturan ekonomi dan aksi penting nantinya perlu divalidasi server-side.
+Ini masih tahap awal, bukan game open-world final. Inventori dan fitur lain akan dikembangkan bertahap. Jangan menganggap data game kompetitif aman hanya dari validasi client; posisi pemain lain saat ini dikirim langsung dari client, dan posisi mobil parkir belum disinkronkan; aturan ekonomi dan aksi penting nantinya perlu divalidasi server-side.
