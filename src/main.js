@@ -19,7 +19,6 @@ const chatMessages = $('chat-messages');
 const chatStatus = $('chat-status');
 const chatForm = $('chat-form');
 const chatInput = $('chat-input');
-const logoutButton = $('logout-btn');
 
 let currentUser = null;
 let currentChannel = null;
@@ -29,11 +28,20 @@ let playerName = 'Player';
 const chatToggle = $('chat-toggle');
 const hint = $('action-hint');
 
+let unread = 0;
+function setUnread(n) {
+  unread = n;
+  $('unread').textContent = n > 9 ? '9+' : n;
+  $('unread').classList.toggle('hidden', !n);
+}
 function setChat(open, focus = false) {
   chatPanel.classList.toggle('closed', !open);
+  chatToggle.setAttribute('aria-expanded', open);
+  if (open) { closeSheets(); setUnread(0); chatMessages.scrollTop = chatMessages.scrollHeight; }
   if (open && focus) chatInput.focus();
 }
 chatToggle.addEventListener('click', () => { setChat(chatPanel.classList.contains('closed')); chatToggle.blur(); });
+$('chat-close').addEventListener('click', () => setChat(false));
 chatInput.addEventListener('keydown', (e) => { if (e.code === 'Escape') chatInput.blur(); });
 
 let jobs = null;
@@ -48,28 +56,45 @@ const game = createGame($('scene'), {
     if (mapTimer <= 0) { mapTimer = 0.06; drawMap(jobs.target); }
   },
   isActive: () => Boolean(currentUser),
+  onSpeed: (kmh) => {
+    $('speed').classList.toggle('hidden', kmh === null);
+    if (kmh !== null) $('speed').firstElementChild.textContent = kmh;
+  },
   onChatKey: () => setChat(true, true),
   onHint: (text) => { if (hint.textContent !== text) hint.textContent = text; },
 });
 
-jobs = createJobs({ supabase, game, ui: { money: $('money'), status: $('job-status'), cancel: $('job-cancel') } });
+jobs = createJobs({
+  supabase, game,
+  ui: { money: $('money'), payout: $('payout'), bar: $('job-bar'), arrow: $('job-arrow'), status: $('job-status'), cancel: $('job-cancel') },
+});
 drawMap = createMinimap($('minimap'), game);
 
-// ----- Menu kerja dan baju -----
-const jobMenu = $('job-menu');
+// ----- Panel kerja, baju, dan menu -----
+const sheets = [['job-btn', 'job-menu'], ['look-btn', 'look-menu'], ['menu-btn', 'main-menu']].map(([button, menu]) => [$(button), $(menu)]);
 const lookMenu = $('look-menu');
-const toggleMenu = (menu) => {
-  const open = menu.classList.contains('hidden');
-  jobMenu.classList.add('hidden');
-  lookMenu.classList.add('hidden');
-  menu.classList.toggle('hidden', !open);
-  if (open) setChat(false);
-};
-$('job-btn').addEventListener('click', (e) => { toggleMenu(jobMenu); e.currentTarget.blur(); });
-$('look-btn').addEventListener('click', (e) => { toggleMenu(lookMenu); e.currentTarget.blur(); });
-jobMenu.querySelectorAll('[data-job]').forEach((button) => button.addEventListener('click', () => {
+function closeSheets(except) {
+  for (const [button, menu] of sheets) {
+    if (menu === except) continue;
+    menu.classList.add('hidden');
+    button.setAttribute('aria-expanded', 'false');
+  }
+}
+for (const [button, menu] of sheets) {
+  button.addEventListener('click', () => {
+    const open = menu.classList.contains('hidden');
+    if (open) setChat(false);
+    closeSheets(menu);
+    menu.classList.toggle('hidden', !open);
+    button.setAttribute('aria-expanded', open);
+    button.blur();
+  });
+}
+addEventListener('keydown', (e) => { if (e.code === 'Escape') { closeSheets(); setChat(false); } });
+$('scene').addEventListener('pointerdown', () => closeSheets());
+document.querySelectorAll('[data-job]').forEach((button) => button.addEventListener('click', () => {
   jobs.start(button.dataset.job);
-  jobMenu.classList.add('hidden');
+  closeSheets();
   button.blur();
 }));
 $('job-cancel').addEventListener('click', () => jobs.cancel());
@@ -121,7 +146,7 @@ setInterval(() => {
     cityChannel.send({ type: 'broadcast', event: 'state', payload: { id: sessionId, name: playerName, ...game.getState() } });
   }
   game.dropStale(8000);
-  $('online-count').textContent = currentUser ? `${game.remoteCount + 1} pemain` : '';
+  $('online-count').textContent = currentUser ? `${game.remoteCount + 1} pemain di kota` : '';
 }, 100);
 
 // ----- Authentication -----
@@ -133,9 +158,8 @@ function showSignedIn(user) {
   authPanel.classList.add('hidden');
   gameHud.classList.remove('hidden');
   chatPanel.classList.remove('hidden');
-  logoutButton.classList.remove('hidden');
-  setChat(innerWidth > 900 && innerHeight > 500);
-  chatToggle.classList.remove('hidden');
+  setChat(false);
+  setUnread(0);
   applyLook(user.user_metadata?.look);
   jobs.loadMoney();
   loadChat();
@@ -146,13 +170,10 @@ function showSignedIn(user) {
 function showSignedOut() {
   currentUser = null;
   jobs.cancel();
-  jobMenu.classList.add('hidden');
-  lookMenu.classList.add('hidden');
+  closeSheets();
   authPanel.classList.remove('hidden');
   gameHud.classList.add('hidden');
   chatPanel.classList.add('hidden');
-  logoutButton.classList.add('hidden');
-  chatToggle.classList.add('hidden');
   if (cityChannel) {
     supabase.removeChannel(cityChannel);
     cityChannel = null;
@@ -163,41 +184,51 @@ function showSignedOut() {
   }
 }
 
+let signup = false;
+function setMode(next) {
+  signup = next;
+  $('tab-login').setAttribute('aria-selected', !signup);
+  $('tab-signup').setAttribute('aria-selected', signup);
+  $('nickname-field').classList.toggle('hidden', !signup);
+  $('nickname').required = signup;
+  $('password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('auth-submit').textContent = signup ? 'Buat akun' : 'Masuk ke kota';
+  authMessage.textContent = '';
+}
+$('tab-login').addEventListener('click', () => setMode(false));
+$('tab-signup').addEventListener('click', () => setMode(true));
+$('show-password').addEventListener('click', (e) => {
+  const show = $('password').type === 'password';
+  $('password').type = show ? 'text' : 'password';
+  e.currentTarget.textContent = show ? 'Tutup' : 'Lihat';
+  e.currentTarget.setAttribute('aria-pressed', show);
+});
+
+const explain = (error) => ({
+  'Invalid login credentials': 'Email atau password salah.',
+  'Email not confirmed': 'Email belum dikonfirmasi. Cek kotak masuk kamu.',
+  'User already registered': 'Email ini sudah terdaftar. Pilih Masuk.',
+}[error.message] || `Gagal: ${error.message}`);
+
 authForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const email = $('email').value.trim();
   const password = $('password').value;
-  const button = $('login-btn');
-  button.disabled = true;
-  authMessage.textContent = 'Sedang masuk...';
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  authMessage.textContent = error ? error.message : 'Berhasil masuk.';
-  button.disabled = false;
-});
-
-$('signup-btn').addEventListener('click', async () => {
-  const email = $('email').value.trim();
-  const password = $('password').value;
   const nickname = $('nickname').value.trim().slice(0, 24);
-  if (!email || password.length < 6 || nickname.length < 1) {
-    authMessage.textContent = 'Isi nama karakter, email, dan password minimal 6 karakter.';
-    return;
-  }
-  const button = $('signup-btn');
+  if (signup && !nickname) { authMessage.textContent = 'Isi nama karakter dulu.'; return; }
+  const button = $('auth-submit');
   button.disabled = true;
-  authMessage.textContent = 'Membuat akun...';
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { nickname } }
-  });
-  if (error) authMessage.textContent = error.message;
-  else if (data.session) authMessage.textContent = 'Akun dibuat. Selamat datang!';
-  else authMessage.textContent = 'Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.';
+  authMessage.textContent = signup ? 'Membuat akun...' : 'Sedang masuk...';
+  const { data, error } = signup
+    ? await supabase.auth.signUp({ email, password, options: { data: { nickname } } })
+    : await supabase.auth.signInWithPassword({ email, password });
+  if (error) authMessage.textContent = explain(error);
+  else if (signup && !data.session) authMessage.textContent = 'Akun dibuat. Konfirmasi lewat email, lalu masuk.';
+  else authMessage.textContent = '';
   button.disabled = false;
 });
 
-logoutButton.addEventListener('click', async () => {
+$('logout-btn').addEventListener('click', async () => {
   await supabase.auth.signOut();
 });
 
@@ -263,9 +294,10 @@ function subscribeToChat() {
     .channel('hz-global-chat')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'global_chat' }, (payload) => {
       addChatMessage(payload.new);
+      if (chatPanel.classList.contains('closed') && payload.new.user_id !== currentUser?.id) setUnread(unread + 1);
     })
     .subscribe((status) => {
-      $('chat-count').textContent = status === 'SUBSCRIBED' ? 'LIVE' : 'CONNECTING';
+      $('chat-count').textContent = status === 'SUBSCRIBED' ? '' : 'Menyambung...';
     });
 }
 

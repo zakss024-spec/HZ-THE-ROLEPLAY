@@ -33,9 +33,8 @@ function flat(scene, w, d, map, x, y, z, tile = 6) {
 }
 
 export function buildCity(scene) {
-  scene.background = new THREE.Color(0x9aa7ad);
-  scene.fog = new THREE.Fog(0x9aa7ad, 45, 170);
-  scene.add(new THREE.HemisphereLight(0xdbe4e8, 0x5b574f, 1.5));
+  scene.fog = new THREE.Fog(0xb9c1c0, 50, 185);
+  scene.add(new THREE.HemisphereLight(0xcfdde8, 0x6a6052, 1.0));
 
   const asphalt = tex.asphalt(), pavement = tex.pavement(), grass = tex.grass(), roofMap = tex.roof();
   const walls = [['#a19a8c', 0], ['#96675a', 1], ['#8b969a', 0], ['#a88d72', 1], ['#8d9785', 0]].map(([c, style]) => tex.facade(c, style));
@@ -55,6 +54,30 @@ export function buildCity(scene) {
     }
   }
   instances(scene, marks.map(([x, z, w, d]) => [x, 0.05, z, w, 0.02, d]), 0xbcb9a4);
+
+  // Zebra cross, lampu jalan
+  const zebra = [];
+  for (const x of roads) {
+    for (const z of roads) {
+      for (let k = -3.5; k <= 3.5; k += 1.4) {
+        zebra.push([x + k, 0.055, z - 6, 0.7, 0.02, 2], [x + k, 0.055, z + 6, 0.7, 0.02, 2],
+          [x - 6, 0.055, z + k, 2, 0.02, 0.7], [x + 6, 0.055, z + k, 2, 0.02, 0.7]);
+      }
+    }
+  }
+  instances(scene, zebra, 0xc9c7ba);
+  const poles = [], heads = [];
+  for (const r of roads) {
+    for (let t = -80; t <= 80; t += 32) {
+      for (const [x, z, dx] of [[r + 5.1, t + 9, -1], [r - 5.1, t - 9, 1]]) {
+        poles.push([x, 2.6, z, 0.16, 5.2, 0.16], [x + dx * 0.55, 5.15, z, 1.1, 0.1, 0.1]);
+        heads.push([x + dx * 1.1, 5.08, z, 0.55, 0.16, 0.3]);
+        colliders.push({ minX: x - 0.1, maxX: x + 0.1, minZ: z - 0.1, maxZ: z + 0.1 });
+      }
+    }
+  }
+  instances(scene, poles, 0x3f4547, true);
+  instances(scene, heads, 0xd9d3bd);
 
   const centers = [-80, -48, -16, 16, 48, 80];
   for (const cx of centers) {
@@ -124,10 +147,11 @@ function park(scene, cx, cz, grass) {
 }
 
 // Banyak kotak kecil digambar sekaligus supaya ringan di HP.
-function instances(scene, boxes, color) {
+function instances(scene, boxes, color, shadow = false) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(color), boxes.length);
   const m = new THREE.Matrix4();
   boxes.forEach(([x, y, z, w, h, d], i) => mesh.setMatrixAt(i, m.makeScale(w, h, d).setPosition(x, y, z)));
+  mesh.castShadow = shadow;
   scene.add(mesh);
 }
 
@@ -148,4 +172,65 @@ export function collide(pos, radius) {
   pos.x = Math.max(-LIMIT, Math.min(LIMIT, pos.x));
   pos.z = Math.max(-LIMIT, Math.min(LIMIT, pos.z));
   return hit;
+}
+
+// Langit bergradasi, awan, dan pantulan untuk cat kendaraan.
+export function buildSky(scene, renderer) {
+  const paint = (w, h, draw) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    draw(canvas.getContext('2d'));
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const gradient = paint(8, 256, (g) => {
+    const l = g.createLinearGradient(0, 0, 0, 256);
+    l.addColorStop(0, '#6f90ad');
+    l.addColorStop(0.34, '#a3b8c4');
+    l.addColorStop(0.5, '#d8d3c4');
+    l.addColorStop(1, '#8b877d');
+    g.fillStyle = l;
+    g.fillRect(0, 0, 8, 256);
+  });
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(200, 24, 16),
+    new THREE.MeshBasicMaterial({ map: gradient, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
+  );
+  dome.renderOrder = -1;
+
+  const puff = paint(256, 128, (g) => {
+    for (let i = 0; i < 28; i++) {
+      const x = 50 + Math.random() * 156, y = 48 + Math.random() * 36, r = 14 + Math.random() * 26;
+      const soft = g.createRadialGradient(x, y, 0, x, y, r);
+      soft.addColorStop(0, 'rgba(244,241,232,.34)');
+      soft.addColorStop(1, 'rgba(244,241,232,0)');
+      g.fillStyle = soft;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  });
+  const clouds = new THREE.Group();
+  for (let i = 0; i < 14; i++) {
+    const cloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, fog: false, depthWrite: false }));
+    const a = (i / 14) * Math.PI * 2, r = 150 + (i % 3) * 14;
+    cloud.position.set(Math.cos(a) * r, 32 + (i % 4) * 13, Math.sin(a) * r);
+    cloud.scale.set(70 + (i % 5) * 9, 26, 1);
+    clouds.add(cloud);
+  }
+  scene.add(dome, clouds);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = new THREE.Scene();
+  env.add(dome.clone());
+  scene.environment = pmrem.fromScene(env, 0.02, 0.1, 400).texture;
+  scene.environmentIntensity = 0.45;
+  pmrem.dispose();
+
+  return {
+    update(camera, dt) {
+      dome.position.copy(camera.position);
+      clouds.position.set(camera.position.x, 0, camera.position.z);
+      clouds.rotation.y += dt * 0.004;
+    },
+  };
 }

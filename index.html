@@ -2,10 +2,12 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080d12">
-  <meta name="description" content="HZ: The Roleplay — dunia roleplay 3D multiplayer.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#17191b">
+  <meta name="description" content="HZ: The Roleplay, game roleplay kota 3D untuk dimainkan bareng di browser.">
   <title>HZ: The Roleplay</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
     {
@@ -17,79 +19,113 @@
   </script>
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-work" viewBox="0 0 24 24"><path d="M9 7V5h6v2M4 7h16v12H4zM4 12h16"/></symbol>
+    <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8 4 3 7l2 5 2-1v9h10v-9l2 1 2-5-5-3c-1 3-7 3-8 0z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
+    <symbol id="i-ride" viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-6h5l3 6M14 7h3"/></symbol>
+    <symbol id="i-run" viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-jump" viewBox="0 0 24 24"><path d="M6 12l6-6 6 6M12 6v13"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-7-6 15-3-6z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 3l7 9h-4v9H9v-9H5z"/></symbol>
+  </svg>
+
   <main id="game-root">
     <div id="scene"></div>
 
-    <header class="topbar">
-      <a class="brand" href="./">HZ<span>:</span>ROLEPLAY</a>
-      <div class="server-status"><i></i> SERVER ONLINE</div>
-      <button id="logout-btn" class="small-button hidden" type="button">Keluar</button>
-    </header>
-
     <section id="auth-panel" class="auth-panel">
-      <div class="auth-card">
-        <div class="eyebrow">WELCOME TO THE CITY</div>
-        <h1>HZ: <span>The Roleplay</span></h1>
-        <p class="muted">Masuk atau buat akun untuk bergabung ke kota.</p>
+      <div class="sign">
+        <h1>HZ The Roleplay</h1>
+        <p class="lead">Jalan-jalan, ngojek, dan antar paket di kota bareng pemain lain.</p>
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-login" aria-selected="true">Masuk</button>
+          <button type="button" role="tab" id="tab-signup" aria-selected="false">Daftar</button>
+        </div>
         <form id="auth-form">
-          <label for="nickname">Nama karakter</label>
-          <input id="nickname" maxlength="24" placeholder="Nama karakter" autocomplete="nickname">
-          <label for="email">Email</label>
-          <input id="email" type="email" placeholder="nama@email.com" autocomplete="email" required>
-          <label for="password">Password</label>
-          <input id="password" type="password" placeholder="Minimal 6 karakter" minlength="6" autocomplete="current-password" required>
-          <div class="auth-actions">
-            <button id="login-btn" class="primary-button" type="submit">Masuk</button>
-            <button id="signup-btn" class="secondary-button" type="button">Buat akun</button>
-          </div>
+          <label id="nickname-field" class="hidden">Nama karakter
+            <input id="nickname" maxlength="24" autocomplete="nickname">
+          </label>
+          <label>Email
+            <input id="email" type="email" autocomplete="email" required>
+          </label>
+          <label>Password
+            <span class="password">
+              <input id="password" type="password" minlength="6" autocomplete="current-password" required>
+              <button id="show-password" type="button" aria-pressed="false">Lihat</button>
+            </span>
+          </label>
+          <button id="auth-submit" class="primary" type="submit">Masuk ke kota</button>
         </form>
         <p id="auth-message" class="notice" role="status"></p>
-        <p class="tiny muted">Jangan gunakan password yang sama dengan akun pentingmu.</p>
       </div>
     </section>
 
-    <section id="game-hud" class="game-hud hidden">
-      <div class="welcome-chip">Halo, <strong id="player-name">Player</strong></div>
-      <div class="location-chip"><span class="live-dot"></span> HZ CITY · <span id="online-count"></span></div>
-      <div class="controls-help">WASD gerak · Shift lari · Space lompat · F naik/turun · T chat · geser mouse untuk kamera</div>
-      <div class="money-chip" id="money">Rp 0</div>
-      <canvas id="minimap" class="minimap" aria-label="Peta kecil"></canvas>
-      <div class="side-buttons">
-        <button id="job-btn" type="button">Kerja</button>
-        <button id="look-btn" type="button">Baju</button>
+    <section id="game-hud" class="hud hidden">
+      <div class="identity plate">
+        <strong id="player-name">Player</strong>
+        <span id="money" class="money">Rp 0</span>
+        <span id="online-count" class="online"></span>
+        <span id="payout" class="payout" role="status"></span>
       </div>
-      <div id="job-menu" class="pop-menu hidden">
-        <button type="button" data-job="ojek">Ojek (pakai motor)</button>
-        <button type="button" data-job="kurir">Kurir paket</button>
+      <canvas id="minimap" class="minimap" aria-label="Peta kecil, utara di atas"></canvas>
+
+      <nav class="toolbar" aria-label="Menu permainan">
+        <button id="job-btn" type="button" aria-label="Kerja"><svg><use href="#i-work"/></svg><span>Kerja</span></button>
+        <button id="look-btn" type="button" aria-label="Penampilan"><svg><use href="#i-shirt"/></svg><span>Baju</span></button>
+        <button id="chat-toggle" type="button" aria-label="Chat"><svg><use href="#i-chat"/></svg><span>Chat</span><b id="unread" class="hidden"></b></button>
+        <button id="menu-btn" type="button" aria-label="Bantuan dan keluar"><svg><use href="#i-menu"/></svg><span>Menu</span></button>
+      </nav>
+
+      <div id="job-menu" class="sheet hidden">
+        <h2>Pilih kerjaan</h2>
+        <button type="button" class="job-option" data-job="ojek"><strong>Ojek</strong><span>Jemput penumpang pakai motor. Mulai Rp 9.500.</span></button>
+        <button type="button" class="job-option" data-job="kurir"><strong>Kurir paket</strong><span>Antar paket, bebas jalan kaki atau berkendara. Mulai Rp 6.500.</span></button>
       </div>
-      <div id="look-menu" class="pop-menu hidden"></div>
-      <div class="job-bar"><span id="job-status" role="status"></span><button id="job-cancel" class="hidden" type="button">Batal</button></div>
-      <div id="action-hint" class="action-hint" role="status"></div>
+      <div id="look-menu" class="sheet hidden"><h2>Penampilan</h2></div>
+      <div id="main-menu" class="sheet hidden">
+        <h2>Kontrol</h2>
+        <dl class="keys">
+          <dt>Jalan</dt><dd class="desktop">W A S D</dd><dd class="mobile">Joystick</dd>
+          <dt>Lari</dt><dd class="desktop">Shift</dd><dd class="mobile">Tombol Lari</dd>
+          <dt>Lompat, rem</dt><dd class="desktop">Spasi</dd><dd class="mobile">Tombol Lompat</dd>
+          <dt>Naik, turun</dt><dd class="desktop">F</dd><dd class="mobile">Tombol Naik</dd>
+          <dt>Kamera</dt><dd class="desktop">Geser mouse, scroll</dd><dd class="mobile">Geser layar</dd>
+          <dt class="desktop">Chat</dt><dd class="desktop">T</dd>
+        </dl>
+        <button id="logout-btn" type="button" class="secondary">Keluar akun</button>
+      </div>
+
+      <div id="action-hint" class="action-hint plate" role="status"></div>
+      <div id="speed" class="speed plate hidden"><strong>0</strong> km/jam</div>
+      <div id="job-bar" class="job-sign hidden">
+        <svg id="job-arrow"><use href="#i-arrow"/></svg>
+        <span id="job-status" role="status"></span>
+        <button id="job-cancel" class="hidden" type="button">Batal</button>
+      </div>
+
       <div id="stick" class="stick" aria-label="Joystick gerak"><span></span></div>
       <div class="touch-buttons">
-        <button id="btn-car" type="button">Naik</button>
-        <button id="btn-run" type="button">Lari</button>
-        <button id="btn-jump" type="button">Lompat</button>
+        <button id="btn-car" type="button"><svg><use href="#i-ride"/></svg><span>Naik</span></button>
+        <button id="btn-run" type="button"><svg><use href="#i-run"/></svg><span>Lari</span></button>
+        <button id="btn-jump" type="button"><svg><use href="#i-jump"/></svg><span>Lompat</span></button>
       </div>
-      <button id="chat-toggle" class="chat-toggle hidden" type="button">Chat</button>
     </section>
 
     <aside id="chat-panel" class="chat-panel hidden">
       <div class="chat-heading">
-        <div><span class="live-dot"></span> GLOBAL CHAT</div>
-        <span id="chat-count">LIVE</span>
+        <h2>Chat kota</h2>
+        <span id="chat-count"></span>
+        <button id="chat-close" type="button" aria-label="Tutup chat"><svg><use href="#i-close"/></svg></button>
       </div>
-      <div id="chat-messages" class="chat-messages" aria-live="polite">
-        <p class="chat-empty">Belum ada pesan. Sapa pemain lain!</p>
-      </div>
-      <form id="chat-form" class="chat-form">
-        <input id="chat-input" maxlength="300" placeholder="Tulis pesan..." autocomplete="off" required>
-        <button type="submit" aria-label="Kirim pesan">➤</button>
-      </form>
+      <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
       <p id="chat-status" class="chat-status" role="status"></p>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" maxlength="300" placeholder="Tulis pesan" autocomplete="off" required>
+        <button type="submit" aria-label="Kirim pesan"><svg><use href="#i-send"/></svg></button>
+      </form>
     </aside>
-
-    <div class="bottom-note">HZ CITY <span>•</span> EARLY DEVELOPMENT BUILD</div>
   </main>
   <script type="module" src="./src/main.js"></script>
 </body>

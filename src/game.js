@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildCity, collide } from './world.js';
-import { createCharacter, animateCharacter, createCar, createMotor, createNameTag, poseRiding, resetPose, cleanLook } from './models.js';
+import { buildCity, buildSky, collide } from './world.js';
+import { createCharacter, animateCharacter, createCar, createMotor, createNameTag, poseRiding, resetPose, cleanLook, animateVehicle } from './models.js';
 import { initInput, keys, stick, look, touch, consume } from './input.js';
 
 const KINDS = {
@@ -8,19 +8,27 @@ const KINDS = {
   motor: { code: 2, make: createMotor, max: 19, accel: 13, turn: 2.6, radius: 0.55, ends: 0.6, side: 1.1 },
 };
 
-export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
+export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 220);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
   host.appendChild(renderer.domElement);
   buildCity(scene);
+  const sky = buildSky(scene, renderer);
+  const fine = matchMedia('(pointer: fine)').matches;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const sun = new THREE.DirectionalLight(0xfff0da, 1.6);
+  const sun = new THREE.DirectionalLight(0xffdfb4, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.setScalar(fine ? 2048 : 1024);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 110 });
   scene.add(sun, sun.target);
 
@@ -47,6 +55,9 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
   let driving = null;
   let yaw = 0, pitch = 0.3, dist = 7, lookIdle = 10;
   let vy = 0;
+  let walkSpeed = 0, wasActive = false, zoom = 1, fov = 62;
+  const heading = new THREE.Vector2(0, -1);
+  const follow = new THREE.Vector3(2.5, 1.6, 8);
   const focus = new THREE.Vector3();
   const remotes = new Map();
   const near = () => cars
@@ -69,7 +80,10 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
       p.x += Math.cos(h) * side; p.z -= Math.sin(h) * side;
       collide(p, 0.45);
       driving.speed = 0;
+      driving.mesh.rotation.z = 0;
       driving = null;
+      walkSpeed = 0;
+      me.group.rotation.z = 0;
       seat(me, me.group, null);
     } else if (near()) {
       driving = near();
@@ -83,17 +97,24 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
     const p = me.group.position;
     const amount = Math.min(1, Math.hypot(ix, iz));
     const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.run;
-    const speed = amount > 0.1 ? (running ? 7.5 : 3.2) * amount : 0;
-    if (speed) {
+    const wanted = amount > 0.1 ? (running ? 7.2 : 3.1) * amount : 0;
+    // Percepatan dan pengereman bertahap supaya tidak patah-patah
+    walkSpeed += (wanted - walkSpeed) * (1 - Math.exp(-(wanted > walkSpeed ? 7 : 11) * dt));
+    if (walkSpeed < 0.05) walkSpeed = 0;
+    let turned = 0;
+    if (wanted) {
       // Arah gerak mengikuti arah kamera, seperti GTA.
       const dx = ix * Math.cos(yaw) + iz * Math.sin(yaw);
       const dz = -ix * Math.sin(yaw) + iz * Math.cos(yaw);
       const len = Math.hypot(dx, dz);
-      p.x += (dx / len) * speed * dt;
-      p.z += (dz / len) * speed * dt;
+      heading.set(dx / len, dz / len);
       const turn = Math.atan2(dx, dz) - me.group.rotation.y;
-      me.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-12 * dt));
+      const step = Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-11 * dt));
+      me.group.rotation.y += step;
+      turned = step / Math.max(dt, 0.001);
     }
+    p.x += heading.x * walkSpeed * dt;
+    p.z += heading.y * walkSpeed * dt;
     if (consume('Space') && p.y === 0) vy = 6;
     vy -= 17 * dt;
     p.y = Math.max(0, p.y + vy * dt);
@@ -104,12 +125,13 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
       const dx = p.x - c.mesh.position.x, dz = p.z - c.mesh.position.z, d = Math.hypot(dx, dz);
       if (d < c.r && d > 0.001) { p.x += (dx / d) * (c.r - d); p.z += (dz / d) * (c.r - d); }
     }
-    animateCharacter(me, speed, p.y > 0, dt);
+    animateCharacter(me, walkSpeed, p.y > 0, dt, turned);
   }
 
   function drive(ix, iz, dt) {
     const car = driving, m = car.mesh, spec = KINDS[car.kind];
     const gas = -iz;
+    const speedBefore = car.speed;
     if (gas > 0.1) car.speed += (car.speed < 0 ? 24 : spec.accel) * gas * dt;
     else if (gas < -0.1) car.speed += (car.speed > 0 ? 24 : 7) * gas * dt;
     else car.speed *= Math.exp(-0.9 * dt);
@@ -136,8 +158,11 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
       m.position.z += pt.z - bz;
     }
     if (hit) car.speed *= Math.exp(-8 * dt);
+    animateVehicle(m, car.speed, ix, (car.speed - speedBefore) / Math.max(dt, 0.001), dt);
     me.group.position.set(m.position.x, 0, m.position.z);
     me.group.rotation.y = h;
+    me.group.rotation.order = 'YXZ';
+    me.group.rotation.z = car.kind === 'motor' ? m.rotation.z : 0;
     if (car.kind === 'motor') me.group.position.set(m.position.x - Math.sin(h) * 0.25, -0.06, m.position.z - Math.cos(h) * 0.25);
     if (lookIdle > 1.5) {
       const diff = h + Math.PI - yaw;
@@ -161,24 +186,39 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
     iz = THREE.MathUtils.clamp(iz, -1, 1);
     if (consume('KeyF') && active) toggleCar();
     if (driving) drive(ix, iz, dt); else walk(ix, iz, dt);
-    onHint(!active ? '' : driving ? `${Math.round(Math.abs(driving.speed) * 3.6)} km/jam · F untuk turun` : near() ? 'Tekan F / tombol Naik untuk berkendara' : '');
+    onHint(!active || driving || !near() ? '' : fine ? 'Tekan F untuk naik' : 'Ketuk Naik untuk berkendara');
+    onSpeed?.(active && driving ? Math.round(Math.abs(driving.speed) * 3.6) : null);
 
     focus.copy(driving ? driving.mesh.position : me.group.position);
     focus.y += 1.6;
-    const d = driving ? dist + 2.5 : dist;
+    follow.lerp(focus, 1 - Math.exp(-16 * dt));
+    if (follow.distanceTo(focus) > 6) follow.copy(focus);
+    let d = driving ? dist + 2.5 : dist;
+    let camPitch = pitch;
+    if (!active) {   // latar layar masuk: kamera memutari kota pelan-pelan
+      if (!calm) yaw += dt * 0.04;
+      d = 17;
+      camPitch = 0.32;
+    } else if (!wasActive) { yaw = 0; }
+    wasActive = active;
+    const wantFov = 62 + (driving ? Math.min(12, Math.abs(driving.speed) * 0.6) : walkSpeed > 4 ? 5 : 0);
+    fov += (wantFov - fov) * (1 - Math.exp(-4 * dt));
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     // Dekatkan kamera kalau terhalang gedung
     let k = 1;
     for (let t = 0.15; t <= 1; t += 0.05) {
-      const probe = { x: focus.x + Math.sin(yaw) * Math.cos(pitch) * d * t, z: focus.z + Math.cos(yaw) * Math.cos(pitch) * d * t };
+      const probe = { x: follow.x + Math.sin(yaw) * Math.cos(camPitch) * d * t, z: follow.z + Math.cos(yaw) * Math.cos(camPitch) * d * t };
       if (collide(probe, 0.3)) { k = Math.max(0.15, t - 0.05); break; }
     }
+    zoom += (k - zoom) * (1 - Math.exp(-(k < zoom ? 22 : 4) * dt));
     camera.position.set(
-      focus.x + Math.sin(yaw) * Math.cos(pitch) * d * k,
-      focus.y + Math.sin(pitch) * d * k,
-      focus.z + Math.cos(yaw) * Math.cos(pitch) * d * k,
+      follow.x + Math.sin(yaw) * Math.cos(camPitch) * d * zoom,
+      follow.y + Math.sin(camPitch) * d * zoom,
+      follow.z + Math.cos(yaw) * Math.cos(camPitch) * d * zoom,
     );
-    camera.lookAt(focus);
-    sun.position.set(focus.x - 20, 35, focus.z + 15);
+    camera.lookAt(follow);
+    sky.update(camera, dt);
+    sun.position.set(focus.x - 26, 30, focus.z + 18);
     sun.target.position.copy(focus);
 
     const ease = 1 - Math.exp(-10 * dt);
@@ -186,9 +226,13 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
       const before = r.root.position.clone();
       r.root.position.lerp(r.target, ease);
       const turn = r.heading - r.root.rotation.y;
-      r.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * ease;
+      const step = Math.atan2(Math.sin(turn), Math.cos(turn)) * ease;
+      r.root.rotation.y += step;
       const moved = Math.hypot(r.root.position.x - before.x, r.root.position.z - before.z) / Math.max(dt, 0.001);
-      if (!r.kind) animateCharacter(r.character, Math.min(moved, 8), r.root.position.y > 0.1, dt);
+      const rate = step / Math.max(dt, 0.001);
+      if (r.ride) animateVehicle(r.ride, moved, THREE.MathUtils.clamp(-rate / 1.8, -1, 1), 0, dt);
+      if (r.kind === 'motor') r.character.group.rotation.z = r.ride.rotation.z;
+      if (!r.kind) animateCharacter(r.character, Math.min(moved, 8), r.root.position.y > 0.1, dt, rate);
     }
     onFrame?.(dt);
   }
@@ -209,7 +253,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
     // Keadaan untuk pekerjaan dan peta
     info() {
       const o = driving ? driving.mesh : me.group;
-      return { pos: o.position, heading: o.rotation.y, vehicle: driving?.kind || null, speed: driving ? Math.abs(driving.speed) : 0 };
+      return { pos: o.position, yaw, heading: o.rotation.y, vehicle: driving?.kind || null, speed: driving ? Math.abs(driving.speed) : 0 };
     },
     vehicles: () => cars.map((c) => ({ x: c.mesh.position.x, z: c.mesh.position.z, kind: c.kind })),
     others: () => [...remotes.values()].map((r) => ({ x: r.root.position.x, z: r.root.position.z })),
@@ -251,6 +295,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame }) {
         r.ride = kind ? KINDS[kind].make(color) : null;
         if (r.ride) r.root.add(r.ride);
         seat(r.character, r.character.group, kind);
+        r.character.group.rotation.z = 0;
         r.character.group.position.set(0, kind === 'motor' ? -0.06 : 0, kind === 'motor' ? -0.25 : 0);
         r.kind = kind;
         r.rideKey = rideKey;

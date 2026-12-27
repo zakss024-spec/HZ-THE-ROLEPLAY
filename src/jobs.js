@@ -23,7 +23,11 @@ export function createJobs({ supabase, game, ui }) {
   let job = null;   // { kind, stage, target, from, to, marker, cargo }
   let busy = false;
 
-  const say = (text) => { ui.status.textContent = text; };
+  const say = (text) => {
+    if (ui.status.textContent !== text) ui.status.textContent = text;
+    ui.bar.classList.toggle('hidden', !text);
+    ui.arrow.classList.toggle('hidden', !job);
+  };
   const show = (n) => { ui.money.textContent = rupiah(n); };
 
   async function loadMoney() {
@@ -53,7 +57,7 @@ export function createJobs({ supabase, game, ui }) {
     const pick = (list) => list[Math.floor(Math.random() * list.length)];
     const from = pick(far([p.x, p.z], 20, 70));
     const to = pick(far(from, 50, 150));
-    job = { kind, stage: 'pickup', from, to, marker: beacon(kind === 'ojek' ? 0x59d5b1 : 0xd9a441) };
+    job = { kind, stage: 'pickup', from, to, marker: beacon(kind === 'ojek' ? 0x3fae83 : 0xe8b62c) };
     game.scene.add(job.marker);
     setTarget(from);
     ui.cancel.classList.remove('hidden');
@@ -97,14 +101,20 @@ export function createJobs({ supabase, game, ui }) {
     const reward = job.reward;
     cancel();
     show(data);
-    say(`Selesai! Kamu dapat ${rupiah(reward)}`);
-    setTimeout(() => { if (!job) say(''); }, 4000);
+    ui.payout.textContent = `+ ${rupiah(reward)}`;
+    ui.payout.classList.remove('show');
+    void ui.payout.offsetWidth;   // ulangi animasi
+    ui.payout.classList.add('show');
   }
 
   let wait = 0;
   function update(dt) {
     if (!job) return;
-    const { pos, vehicle, speed } = game.info();
+    const { pos, vehicle, speed, yaw } = game.info();
+    // Panah menunjuk tujuan relatif terhadap arah kamera.
+    const dx = job.target.x - pos.x, dz = job.target.z - pos.z;
+    const angle = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw));
+    ui.arrow.style.transform = `rotate(${angle}rad)`;
     // Barang/penumpang ikut pindah saat naik atau turun kendaraan.
     if (job.cargo && job.kind === 'kurir') {
       job.cargo.visible = vehicle !== 'car';
