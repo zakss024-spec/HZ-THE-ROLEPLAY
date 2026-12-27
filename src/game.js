@@ -19,7 +19,7 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
   Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 110 });
   scene.add(sun, sun.target);
 
-  const me = createCharacter(0x4f6272);
+  const me = createCharacter(0x6d88a3);
   me.group.position.set(2.5, 0, 8);
   me.group.rotation.y = Math.PI;
   scene.add(me.group);
@@ -190,7 +190,7 @@ export function createGame(host, { isActive, onChatKey, onHint }) {
       let r = remotes.get(id);
       if (!r) {
         const root = new THREE.Group();
-        const character = createCharacter(0x76604d);
+        const character = createCharacter(0xa8825f);
         root.add(character.group, createNameTag(name));
         root.position.set(s.x, s.y, s.z);
         root.rotation.y = s.h;

@@ -5,6 +5,7 @@ HZ: The Roleplay adalah prototype game roleplay 3D berbasis web yang dikembangka
 ## Fitur prototype saat ini
 
 - Kota blok dengan jalan, gedung, taman, dan warna kalem.
+- Tekstur buatan sendiri (aspal, trotoar, rumput, dinding, kain) dan model membulat.
 - Karakter beranimasi: jalan, lari, lompat, tidak tembus gedung.
 - Kamera third-person yang bisa diputar dan di-zoom.
 - Mobil yang bisa dinaiki dan dikendarai.

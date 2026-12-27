@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as tex from './textures.js';
 
 export const LIMIT = 100;          // batas peta
 export const colliders = [];       // kotak gedung: {minX,maxX,minZ,maxZ}
@@ -7,10 +8,17 @@ export const colliders = [];       // kotak gedung: {minX,maxX,minZ,maxZ}
 let seed = 1337;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
+const mat = (color, map = null) => new THREE.MeshStandardMaterial({ color, map, roughness: 0.92 });
 
-function flat(scene, w, d, color, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(color));
+// Salinan tekstur dengan jumlah pengulangan sendiri
+function tiled(map, x, y) {
+  const t = map.clone();
+  t.repeat.set(x, y);
+  return t;
+}
+
+function flat(scene, w, d, map, x, y, z, tile = 6) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xffffff, tiled(map, w / tile, d / tile)));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, y, z);
   mesh.receiveShadow = true;
@@ -22,11 +30,13 @@ export function buildCity(scene) {
   scene.fog = new THREE.Fog(0x9aa7ad, 45, 170);
   scene.add(new THREE.HemisphereLight(0xdbe4e8, 0x5b574f, 1.5));
 
-  flat(scene, 260, 260, 0x6d705f, 0, 0, 0);
+  const asphalt = tex.asphalt(), pavement = tex.pavement(), grass = tex.grass(), roofMap = tex.roof();
+  const walls = [['#a19a8c', 0], ['#96675a', 1], ['#8b969a', 0], ['#a88d72', 1], ['#8d9785', 0]].map(([c, style]) => tex.facade(c, style));
+  flat(scene, 260, 260, grass, 0, 0, 0, 8);
   const roads = [-64, -32, 0, 32, 64];
   for (const r of roads) {
-    flat(scene, 9, 210, 0x3d4042, r, 0.02, 0);
-    flat(scene, 210, 9, 0x3d4042, 0, 0.03, r);
+    flat(scene, 9, 210, asphalt, r, 0.02, 0);
+    flat(scene, 210, 9, asphalt, 0, 0.03, r);
   }
 
   // Marka jalan
@@ -39,45 +49,57 @@ export function buildCity(scene) {
   }
   instances(scene, marks.map(([x, z, w, d]) => [x, 0.05, z, w, 0.02, d]), 0xbcb9a4);
 
-  const palette = [0x8a8780, 0x9b9184, 0x767d80, 0x8f7f76, 0x7f877c];
-  const windows = [];
   const centers = [-80, -48, -16, 16, 48, 80];
   for (const cx of centers) {
     for (const cz of centers) {
-      flat(scene, 23, 23, 0x85857f, cx, 0.04, cz); // trotoar
-      if (cx === 16 && cz === 16) { park(scene, cx, cz); continue; }
+      flat(scene, 23, 23, pavement, cx, 0.04, cz, 4); // trotoar
+      if (cx === 16 && cz === 16) { park(scene, cx, cz, grass); continue; }
       for (const [ox, oz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
-        const w = 6 + rand() * 2.5, d = 6 + rand() * 2.5, h = 4 + rand() * 12;
+        const w = 6 + rand() * 2.5, d = 6 + rand() * 2.5;
+        const floors = 2 + Math.floor(rand() * 4), h = floors * 2.8;
         const x = cx + ox, z = cz + oz;
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(palette[Math.floor(rand() * palette.length)]));
+        const wall = walls[Math.floor(rand() * walls.length)];
+        const side = (width) => mat(0xffffff, tiled(wall, Math.round(width / 2.4), floors));
+        const sx = side(d), sz = side(w), top = mat(0xffffff, tiled(roofMap, 2, 2));
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sx, sx, top, top, sz, sz]);
         b.position.set(x, h / 2, z);
         b.castShadow = b.receiveShadow = true;
         scene.add(b);
+        const extra = (bw, bh, bd, color, px, py, pz) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat(color));
+          m.position.set(px, py, pz);
+          m.castShadow = true;
+          scene.add(m);
+        };
+        extra(w + 0.4, 0.35, d + 0.4, 0x77736a, x, h + 0.17, z);                       // lis atap
+        extra(1.6, 0.8, 1.6, 0x8d918f, x + w * 0.18, h + 0.7, z - d * 0.15);           // unit AC
+        const front = oz < 0 ? -1 : 1;
+        extra(1.5, 2.2, 0.12, 0x4a382b, x, 1.1, z + front * (d / 2 + 0.03));           // pintu
+        extra(2.6, 0.14, 0.9, 0x6e4a42, x, 2.45, z + front * (d / 2 + 0.4));           // kanopi
         colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
-        for (let y = 2; y < h - 0.8; y += 2.6) {
-          for (let k = -w / 2 + 1.1; k < w / 2 - 0.6; k += 1.7) {
-            windows.push([x + k, y, z + d / 2, 0.8, 1.1, 0.05], [x + k, y, z - d / 2, 0.8, 1.1, 0.05]);
-          }
-          for (let k = -d / 2 + 1.1; k < d / 2 - 0.6; k += 1.7) {
-            windows.push([x + w / 2, y, z + k, 0.05, 1.1, 0.8], [x - w / 2, y, z + k, 0.05, 1.1, 0.8]);
-          }
-        }
       }
     }
   }
-  instances(scene, windows, 0x46545c);
 }
 
-function park(scene, cx, cz) {
-  flat(scene, 20, 20, 0x5f7052, cx, 0.06, cz);
-  for (const [ox, oz] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2, 8), mat(0x5c4a3a));
-    trunk.position.set(cx + ox, 1, cz + oz);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(1.5, 10, 8), mat(0x4f6347));
-    crown.position.set(cx + ox, 2.9, cz + oz);
-    trunk.castShadow = crown.castShadow = true;
-    scene.add(trunk, crown);
-    colliders.push({ minX: cx + ox - 0.3, maxX: cx + ox + 0.3, minZ: cz + oz - 0.3, maxZ: cz + oz + 0.3 });
+function park(scene, cx, cz, grass) {
+  flat(scene, 20, 20, grass, cx, 0.06, cz, 4);
+  const barkMat = mat(0xffffff, tex.bark()), leafMat = mat(0xffffff, tiled(tex.leaves(), 3, 2));
+  const crown = new THREE.SphereGeometry(1, 18, 14);
+  for (const [ox, oz] of [[-6, -6], [6, -6], [-6, 6], [6, 6], [0, 0]]) {
+    const x = cx + ox, z = cz + oz;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 2.4, 12), barkMat);
+    trunk.position.set(x, 1.2, z);
+    trunk.castShadow = true;
+    scene.add(trunk);
+    for (const [px, py, pz, r] of [[0, 3.3, 0, 1.35], [0.8, 2.8, 0.3, 0.9], [-0.75, 2.9, -0.35, 0.95], [0.1, 4.2, -0.2, 0.85]]) {
+      const m = new THREE.Mesh(crown, leafMat);
+      m.position.set(x + px, py, z + pz);
+      m.scale.setScalar(r);
+      m.castShadow = true;
+      scene.add(m);
+    }
+    colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 });
   }
 }
 
