@@ -19,7 +19,7 @@ input,.message{user-select:text;-webkit-user-select:text}
 /* Masuk dan daftar */
 .auth-panel{position:absolute;inset:0;z-index:2;display:flex;align-items:center;padding:20px max(20px,6vw);overflow:auto}
 .sign{width:min(100%,390px);margin:auto 0;background:var(--sign);border-radius:14px;padding:26px 24px;outline:2px solid var(--paint);outline-offset:-8px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
-.sign h1{font-size:38px}
+.brand img{display:block;width:100%;height:auto}
 .lead{margin:8px 0 18px;color:#d5e2db}
 .tabs{display:flex;gap:4px;border-bottom:2px solid rgba(236,235,228,.3);margin-bottom:14px}
 .tabs button{padding:8px 14px;font-weight:600;color:#c3d5cc;border-bottom:3px solid transparent;margin-bottom:-2px}
@@ -35,12 +35,26 @@ input:focus{border-color:var(--yellow)}
 .secondary{background:var(--plate-2);border:1px solid var(--line)}
 .notice{margin:10px 0 0;font-size:14px;min-height:20px}
 
+/* Layar muat */
+.boot{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--sign);padding:24px;text-align:center;transition:opacity .35s,visibility .35s}
+.boot.done{opacity:0;visibility:hidden}
+.boot-mark{width:min(120px,26vh)}
+.boot-word{width:min(280px,70vw)}
+.boot-bar{width:min(200px,50vw);height:4px;border-radius:2px;background:rgba(236,235,228,.22);overflow:hidden}
+.boot-bar i{display:block;width:40%;height:100%;background:var(--yellow);animation:load 1.1s ease-in-out infinite alternate}
+@keyframes load{to{transform:translateX(150%)}}
+.boot p{margin:0;font-size:13px;color:#d5e2db}
+.community{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;font:600 13px var(--head);letter-spacing:.06em;color:var(--soft)}
+.community img{width:20px;height:20px}
+
 /* HUD */
 .hud{position:absolute;inset:max(12px,env(safe-area-inset-top)) var(--edge) max(14px,env(safe-area-inset-bottom));z-index:1;pointer-events:none}
 .hud button,.sheet,.stick{pointer-events:auto}
 .plate,.toolbar button,.sheet,.chat-panel{background:var(--plate);border:1px solid var(--line)}
 .identity{position:absolute;left:0;top:0;border-radius:10px;padding:8px 14px 9px;display:grid;min-width:150px;max-width:190px}
-.identity strong{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.identity strong{display:flex;align-items:center;gap:7px;font-weight:600;white-space:nowrap;min-width:0}
+.identity strong img{width:18px;height:18px;flex:none}
+.identity strong span{overflow:hidden;text-overflow:ellipsis}
 .money{font:700 24px/1.15 var(--head);color:var(--yellow);font-variant-numeric:tabular-nums}
 .online{font-size:12px;color:var(--soft)}
 .payout{position:absolute;left:calc(100% + 10px);top:14px;white-space:nowrap;font:700 20px var(--head);color:var(--yellow);text-shadow:0 1px 3px #000;opacity:0}
@@ -130,5 +144,22 @@ input:focus{border-color:var(--yellow)}
   .job-sign,.speed{bottom:0}
   .speed:not(.hidden){bottom:58px}
   .action-hint{bottom:62px}
+  .keys{gap:2px 16px;margin-bottom:8px}
+  .community{margin-top:8px}
+}
+/* HP mendatar: kartu masuk dua kolom supaya tombolnya tidak terpotong */
+@media(max-height:500px) and (min-width:560px){
+  .auth-panel{padding:6px var(--edge);justify-content:center;align-items:center}
+  .sign{width:min(100%,640px);margin:auto;padding:16px 22px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto;column-gap:24px;align-content:center}
+  .sign .brand{grid-column:1;grid-row:1;align-self:end}
+  .sign .lead{grid-column:1;grid-row:2;margin-bottom:0}
+  .sign .tabs{grid-column:2;grid-row:1;margin-bottom:10px;align-self:end}
+  .sign form{grid-column:2;grid-row:2 / span 2}
+  .sign .notice{grid-column:1;grid-row:3}
+  .sign form label{margin-bottom:5px;font-size:13px;line-height:1.25}
+  .sign input{padding:5px 12px;margin-top:2px}
+  .sign .tabs button{padding:5px 14px}
+  .sign .primary{padding:8px}
+  .sign .password button{top:4px;bottom:2px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}

@@ -1,8 +1,10 @@
-# HZ: The Roleplay
+# ASTERRA ROLEPLAY
 
-HZ: The Roleplay adalah prototype game roleplay 3D berbasis web yang dikembangkan dengan **Three.js**, **JavaScript**, **GitHub Pages**, dan **Supabase**.
+<img src="assets/brand/app-icon.svg" alt="Logo ASTERRA ROLEPLAY" width="96">
 
-## Fitur prototype saat ini
+ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COMMUNITY**, dibuat dengan **Three.js**, **JavaScript**, **Supabase**, dan **Capacitor** (APK Android).
+
+## Fitur saat ini
 
 - Kota blok dengan jalan, gedung, taman, dan warna kalem.
 - Tekstur buatan sendiri (aspal, trotoar, rumput, dinding, kain) dan model membulat.
@@ -29,13 +31,27 @@ HZ: The Roleplay adalah prototype game roleplay 3D berbasis web yang dikembangka
 
 ## Menjalankan project
 
-Project ini menggunakan browser ES modules dan CDN, jadi tidak memerlukan proses build.
+Versi web memakai ES modules dan CDN, jadi bisa dibuka langsung lewat GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/(root)`).
 
-1. Buka repository di GitHub.
-2. Masuk ke **Settings → Pages**.
-3. Pada **Build and deployment**, pilih **Deploy from a branch**.
-4. Pilih branch `main` dan folder `/(root)`, lalu simpan.
-5. Buka URL GitHub Pages setelah proses deploy selesai.
+## APK Android
+
+Workflow **Build APK** (`.github/workflows/android-apk.yml`) membuat `asterra-roleplay.apk` setiap ada push ke `main`. Unduh dari tab **Actions** → run terbaru → **Artifacts**.
+
+Build sendiri (perlu Android Studio / Android SDK):
+
+```bash
+npm ci
+npm run sync          # bundel web ke www/ lalu salin ke proyek Android
+cd android && ./gradlew assembleDebug
+```
+
+APK ini build debug untuk uji coba. Untuk rilis resmi perlu keystore sendiri.
+
+## Brand
+
+Logo dibuat dari `tools/brand.mjs` (simbol, wordmark, ikon). Simbolnya huruf A yang sekaligus jalan, puncaknya menjadi bintang penunjuk arah. Warna: hijau `#1c5743`, kuning `#e8b62c`, hitam `#17191b`, putih `#ecebe4`.
+
+`npm run brand` membuat ulang SVG, PNG, serta ikon dan splash Android.
 
 ## Supabase
 

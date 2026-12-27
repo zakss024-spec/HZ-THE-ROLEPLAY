@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibuat oleh tools/brand.mjs -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.55" android:scaleY="0.55" android:translateX="26.5" android:translateY="27">
+        <path android:fillColor="#ffffff" android:pathData="M37.7 32H62.3L92 90H73L50 42L27 90H8Z" />
+        <path android:fillColor="#ffffff" android:pathData="M50 8L60.2 28H39.8ZM48 57H52L52.9 66H47.1ZM46.6 72H53.4L55.5 90H44.5Z" />
+    </group>
+</vector>

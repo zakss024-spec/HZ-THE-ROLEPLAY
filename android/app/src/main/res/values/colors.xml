@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="asterra_green">#1c5743</color>
+    <color name="colorPrimary">#1c5743</color>
+    <color name="colorPrimaryDark">#17191b</color>
+    <color name="colorAccent">#e8b62c</color>
+</resources>

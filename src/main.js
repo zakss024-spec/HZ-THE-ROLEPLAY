@@ -131,7 +131,7 @@ const sessionId = crypto.randomUUID();
 let cityChannel = null;
 
 function joinCity() {
-  cityChannel = supabase.channel('hz-city', { config: { presence: { key: sessionId } } });
+  cityChannel = supabase.channel('arp-city', { config: { presence: { key: sessionId } } });
   cityChannel
     .on('broadcast', { event: 'state' }, ({ payload }) => {
       if (typeof payload?.id !== 'string') return;
@@ -235,6 +235,7 @@ $('logout-btn').addEventListener('click', async () => {
 supabase.auth.onAuthStateChange((_event, session) => {
   if (session?.user) showSignedIn(session.user);
   else showSignedOut();
+  $('boot').classList.add('done'); // sesi sudah diketahui: tutup layar muat
 });
 
 // ----- Global chat (Postgres + Realtime) -----
@@ -291,7 +292,7 @@ function subscribeToChat() {
   if (!currentUser) return;
   if (currentChannel) supabase.removeChannel(currentChannel);
   currentChannel = supabase
-    .channel('hz-global-chat')
+    .channel('arp-global-chat')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'global_chat' }, (payload) => {
       addChatMessage(payload.new);
       if (chatPanel.classList.contains('closed') && payload.new.user_id !== currentUser?.id) setUnread(unread + 1);

@@ -266,7 +266,7 @@ export function createWarung() {
   }
   for (const x of [-1.2, -0.6, 0.9]) add(g, new THREE.CylinderGeometry(0.17, 0.17, 0.34, 14), mat(0xbcd0cf, { transparent: true, opacity: 0.6 }), x, 1.2, 0.45);
   add(g, new THREE.BoxGeometry(4, 0.1, 2.5), mat(0x76493b), 0, 2.55, -0.15).rotation.x = 0.14;
-  const sign = signBoard('WARUNG BU HZ', 2.8, 0.55, '#7c3b33');
+  const sign = signBoard('WARUNG ASTERRA', 2.8, 0.55, '#7c3b33');
   sign.position.set(0, 2.6, 1.14);
   g.add(sign);
   return g;
