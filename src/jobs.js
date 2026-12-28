@@ -19,7 +19,7 @@ function beacon(color) {
   return mesh;
 }
 
-export function createJobs({ supabase, game, ui }) {
+export function createJobs({ supabase, game, ui, onSound }) {
   let job = null;   // { kind, stage, target, from, to, marker, cargo }
   let busy = false;
 
@@ -85,6 +85,7 @@ export function createJobs({ supabase, game, ui }) {
     if (job !== current) return;
     if (error) { say('Gagal mengambil pesanan.'); cancel(); return; }
     job.stage = 'deliver';
+    onSound?.('ambil');
     job.reward = data;
     job.cargo = makeCargo();
     game.attach(job.cargo);
@@ -101,6 +102,7 @@ export function createJobs({ supabase, game, ui }) {
     const reward = job.reward;
     cancel();
     show(data);
+    onSound?.('uang');
     ui.payout.textContent = `+ ${rupiah(reward)}`;
     ui.payout.classList.remove('show');
     void ui.payout.offsetWidth;   // ulangi animasi
@@ -147,6 +149,7 @@ export function createJobs({ supabase, game, ui }) {
     start,
     cancel,
     loadMoney,
+    showMoney: show,
     update(dt) { follow(); update(dt); },
     get target() { return job?.target || null; },
   };

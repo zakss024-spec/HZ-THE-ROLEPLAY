@@ -21,6 +21,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Kunci debug yang sama antar build, supaya APK baru bisa menimpa yang lama.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
       - run: npm ci
       - run: npm run sync
       - run: ./gradlew assembleDebug --no-daemon

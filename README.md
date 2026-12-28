@@ -14,7 +14,15 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 - Motor, warung, dan pos ronda.
 - Pilih warna baju, celana, dan rambut (tersimpan di akun).
 - Kerja ojek dan kurir; upah dihitung dan disimpan di server (tabel `hz_players`).
-- Peta kecil di pojok layar.
+- Peta kecil; ketuk untuk peta penuh dan pasang penanda tujuan.
+- Efek suara asli (langkah, mesin, klakson, suasana), bisa dimatikan di Menu.
+- Gaya karakter: lambai, duduk, joget, angkat tangan.
+- Grafik otomatis menyesuaikan kemampuan HP.
+- APK terkunci di posisi mendatar (landscape).
+- Siang dan malam (1 hari game = 24 menit), jendela dan lampu jalan menyala.
+- Warga berjalan dan lalu lintas kiri.
+- Lapar dan haus; jajan di warung pakai uang hasil kerja.
+- Perintah roleplay `/me` dan `/do`, dengan balon ucapan di atas kepala.
 - Pemain lain terlihat bergerak (Supabase Realtime broadcast).
 - Registrasi, login, dan global chat.
 
@@ -27,6 +35,9 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 | Lompat / rem tangan | Space | Tombol Lompat |
 | Naik / turun mobil atau motor | F | Tombol Naik |
 | Chat | T | Tombol Chat |
+| Klakson | H | Tombol Klakson |
+| Peta penuh | M | Ketuk peta kecil |
+| Jajan di warung | E | Tombol Jajan |
 | Kamera | Geser mouse, scroll untuk zoom | Geser layar |
 
 ## Menjalankan project

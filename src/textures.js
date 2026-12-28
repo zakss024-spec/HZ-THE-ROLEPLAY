@@ -93,3 +93,15 @@ export const facade = (wall, style) => make(256, (g, s) => {
   fill(g, '#aaa393', 46, 200, 164, 14);                  // ambang
   fill(g, 'rgba(0,0,0,.25)', 46, 214, 164, 8);
 });
+
+// Jendela yang menyala di malam hari: 4x4 jendela, sebagian gelap.
+export const lights = () => make(256, (g, s) => {
+  fill(g, '#000', 0, 0, s, s);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      if (Math.random() > 0.4) continue;
+      const color = Math.random() > 0.25 ? '#ffc36b' : '#cfe2ff';
+      fill(g, color, col * 64 + 17, row * 64 + 15, 30, 32);
+    }
+  }
+});

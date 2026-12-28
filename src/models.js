@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { concat, paint, mergeLocal } from './merge.js';
 import { fabric } from './textures.js';
 
 const cloth = fabric();
@@ -34,95 +35,205 @@ export const cleanLook = (look) => Object.fromEntries(Object.entries(PALETTE).ma
   ([k, list]) => [k, Number.isInteger(look?.[k]) && look[k] >= 0 && look[k] < list.length ? look[k] : 0],
 ));
 
+// Seluruh karakter adalah satu mesh bertulang: ringan digambar, dan lutut serta siku melengkung halus.
+const skinMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+
 export function createCharacter(look) {
   const pick = cleanLook(look);
   const outer = new THREE.Group();
-  const root = new THREE.Group();   // badan: bisa naik-turun dan condong
-  outer.add(root);
-  const skin = mat(0xb98a6c), hair = mat(PALETTE.hair[pick.hair], { roughness: 0.95 });
-  const top = mat(PALETTE.shirt[pick.shirt], { map: cloth }), pants = mat(PALETTE.pants[pick.pants], { map: cloth });
-  const shoe = mat(0x222326, { roughness: 0.6 }), dark = mat(0x1d1714);
-
-  // Badan dibentuk dari satu lengkungan: pinggang ramping, dada dan bahu lebar.
-  const shape = [[0, 0.99], [0.21, 1.0], [0.2, 1.1], [0.23, 1.28], [0.28, 1.43], [0.27, 1.52], [0.19, 1.59], [0.08, 1.63], [0, 1.63]];
-  add(root, new THREE.LatheGeometry(shape.map(([x, y]) => new THREE.Vector2(x, y)), 24), top).scale.z = 0.66;
-  add(root, ball(0.2), pants, 0, 0.98).scale.set(1.08, 0.72, 0.72);
-  add(root, new THREE.TorusGeometry(0.2, 0.035, 8, 24).rotateX(Math.PI / 2), mat(0x2a211c), 0, 1.02).scale.set(1.04, 1, 0.68);
-  add(root, new THREE.CylinderGeometry(0.085, 0.095, 0.14, 12), skin, 0, 1.66);
-
-  const head = group(root, 0, 1.87);
-  add(head, ball(0.18), skin).scale.set(0.95, 1.12, 1);
-  add(head, new THREE.SphereGeometry(0.19, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.03, -0.012).scale.set(1, 1.08, 1.05);
-  head.children[1].rotation.x = -0.35;
-  for (const x of [-0.065, 0.065]) {
-    add(head, ball(0.022), dark, x, 0.02, 0.168);
-    add(head, new THREE.BoxGeometry(0.07, 0.014, 0.02), hair, x, 0.072, 0.17);
-    add(head, ball(0.035), skin, x * 2.65, 0, 0);
-  }
-  add(head, ball(0.03), skin, 0, -0.03, 0.18);
-  add(head, new THREE.BoxGeometry(0.075, 0.013, 0.015), mat(0x7a4a42), 0, -0.095, 0.165);
-
-  // Tiap lengan/kaki punya dua ruas (lutut dan siku).
-  const legs = [], knees = [], arms = [], elbows = [];
-  // Ruas berbentuk mengecil dan menyatu di sendi.
-  const segment = (parent, rTop, rBottom, len, material) => {
-    add(parent, new THREE.CylinderGeometry(rTop, rBottom, len, 16, 1, true), material, 0, -len / 2);
-    add(parent, ball(rTop), material);
-    add(parent, ball(rBottom), material, 0, -len);
+  const bones = [], parts = [];
+  const bone = (parent, x = 0, y = 0, z = 0) => {
+    const b = new THREE.Bone();
+    b.position.set(x, y, z);
+    parent.add(b);
+    bones.push(b);
+    return b;
   };
+  // Bagian keras menempel penuh pada satu tulang.
+  const part = (owner, geometry, color, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geometry);
+    m.position.set(x, y, z);
+    owner.add(m);
+    parts.push({ mesh: m, owner, color: new THREE.Color(color) });
+    return m;
+  };
+  const tubes = [];
+  // Satu tabung dari pangkal sampai ujung; bobot di sekitar sendi dibagi dua tulang.
+  const limb = (upper, lower, radii, upperLen, lowerLen, colorAt) => tubes.push({ upper, lower, radii, upperLen, lowerLen, colorAt });
+
+  const root = bone(outer);   // badan: bisa naik-turun dan condong
+  const skin = 0xb98a6c, hair = PALETTE.hair[pick.hair], top = PALETTE.shirt[pick.shirt], pants = PALETTE.pants[pick.pants];
+  const shoe = 0x222326, dark = 0x1d1714;
+
+  const shape = [[0, 0.99], [0.21, 1.0], [0.2, 1.1], [0.23, 1.28], [0.28, 1.43], [0.27, 1.52], [0.19, 1.59], [0.08, 1.63], [0, 1.63]];
+  part(root, new THREE.LatheGeometry(shape.map(([x, y]) => new THREE.Vector2(x, y)), 18), top).scale.z = 0.66;
+  part(root, new THREE.SphereGeometry(0.2, 14, 10), pants, 0, 0.98).scale.set(1.08, 0.72, 0.72);
+  part(root, new THREE.TorusGeometry(0.2, 0.035, 6, 18).rotateX(Math.PI / 2), 0x2a211c, 0, 1.02).scale.set(1.04, 1, 0.68);
+  part(root, new THREE.CylinderGeometry(0.085, 0.095, 0.14, 10), skin, 0, 1.66);
+
+  const small = (r) => new THREE.SphereGeometry(r, 8, 6);
+  const head = bone(root, 0, 1.87);
+  part(head, new THREE.SphereGeometry(0.18, 18, 14), skin).scale.set(0.95, 1.12, 1);
+  const cap = part(head, new THREE.SphereGeometry(0.19, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.03, -0.012);
+  cap.scale.set(1, 1.08, 1.05);
+  cap.rotation.x = -0.35;
+  for (const x of [-0.065, 0.065]) {
+    part(head, small(0.022), dark, x, 0.02, 0.168);
+    part(head, new THREE.BoxGeometry(0.07, 0.014, 0.02), hair, x, 0.072, 0.17);
+    part(head, small(0.035), skin, x * 2.65, 0, 0);
+  }
+  part(head, small(0.03), skin, 0, -0.03, 0.18);
+  part(head, new THREE.BoxGeometry(0.075, 0.013, 0.015), 0x7a4a42, 0, -0.095, 0.165);
+
+  const legs = [], knees = [], feet = [], arms = [], elbows = [];
+  const joint = () => new THREE.SphereGeometry(1, 12, 8);
   for (const x of [-0.12, 0.12]) {
-    const hip = group(root, x, 0.95);
-    segment(hip, 0.115, 0.085, 0.43, pants);
-    const knee = group(hip, 0, -0.43);
-    segment(knee, 0.085, 0.066, 0.43, pants);
-    add(knee, capsule(0.08, 0.16).rotateX(Math.PI / 2), shoe, 0, -0.455, 0.06).scale.y = 0.8;
-    legs.push(hip); knees.push(knee);
+    const hip = bone(root, x, 0.95);
+    const knee = bone(hip, 0, -0.43);
+    const foot = bone(knee, 0, -0.42);
+    part(hip, joint().scale(0.115, 0.115, 0.115), pants);
+    limb(hip, knee, [0.115, 0.085, 0.062], 0.43, 0.43, () => pants);
+    part(foot, capsule(0.08, 0.16).rotateX(Math.PI / 2), shoe, 0, -0.035, 0.06).scale.y = 0.8;
+    legs.push(hip); knees.push(knee); feet.push(foot);
   }
   for (const x of [-0.31, 0.31]) {
-    const shoulder = group(root, x, 1.47);
+    const shoulder = bone(root, x, 1.47);
     shoulder.rotation.z = Math.sign(x) * 0.07;
-    segment(shoulder, 0.085, 0.062, 0.3, top);
-    const elbow = group(shoulder, 0, -0.3);
-    segment(elbow, 0.058, 0.04, 0.28, skin);
-    add(elbow, ball(0.055), skin, 0, -0.34).scale.set(0.75, 1.25, 1);
+    const elbow = bone(shoulder, 0, -0.3);
+    part(shoulder, joint().scale(0.088, 0.088, 0.088), top);
+    limb(shoulder, elbow, [0.085, 0.06, 0.04], 0.3, 0.28, (y) => (y > -0.27 ? top : skin));
+    part(elbow, new THREE.SphereGeometry(0.055, 10, 8), skin, 0, -0.34).scale.set(0.75, 1.25, 1);
     arms.push(shoulder); elbows.push(elbow);
   }
-  return { group: outer, body: root, head, legs, knees, arms, elbows, phase: Math.random() * 6, time: Math.random() * 9, gait: 0, lean: 0, roll: 0, air: false, land: 0 };
+
+  outer.updateMatrixWorld(true);
+  const bind = (geometry, upper, lower, blend) => {
+    const n = geometry.attributes.position.count, index = new Uint16Array(n * 4), weight = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const w = blend ? blend(geometry.attributes.position.getY(i)) : 0;
+      index.set([bones.indexOf(upper), lower ? bones.indexOf(lower) : 0], i * 4);
+      weight.set([1 - w, w], i * 4);
+    }
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+    return geometry;
+  };
+  const baked = parts.map(({ mesh, owner, color }) => {
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    g.applyMatrix4(mesh.matrixWorld);
+    mesh.removeFromParent();
+    return paint(bind(g, owner), color);
+  });
+  for (const { upper, lower, radii, upperLen, lowerLen, colorAt } of tubes) {
+    const length = upperLen + lowerLen;
+    const g = new THREE.CylinderGeometry(1, 1, length, 12, 20, true).translate(0, -length / 2, 0).toNonIndexed();
+    const pos = g.attributes.position, colors = new Float32Array(pos.count * 3), color = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const r = y > -upperLen ? THREE.MathUtils.lerp(radii[0], radii[1], -y / upperLen) : THREE.MathUtils.lerp(radii[1], radii[2], (-y - upperLen) / lowerLen);
+      pos.setX(i, pos.getX(i) * r);
+      pos.setZ(i, pos.getZ(i) * r);
+    }
+    for (let i = 0; i < pos.count; i += 3) {     // satu warna per segitiga: batas lengan baju rapi
+      color.set(colorAt((pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3));
+      for (let k = 0; k < 3; k++) color.toArray(colors, (i + k) * 3);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    bind(g, upper, lower, (y) => THREE.MathUtils.smoothstep(-y, upperLen - 0.09, upperLen + 0.09));
+    g.applyMatrix4(upper.matrixWorld);
+    baked.push(g);
+  }
+  const mesh = new THREE.SkinnedMesh(concat(baked), skinMaterial);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
+  outer.add(mesh);
+  outer.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  return { group: outer, body: root, head, legs, knees, feet, arms, elbows, phase: Math.random() * 6, time: Math.random() * 9, gait: 0, lean: 0, roll: 0, air: false, airW: 0, land: 0, emote: null, stepped: false, side: 0 };
 }
 
 // speed: kecepatan gerak (unit/detik); air: di udara; turn: kecepatan belok (rad/detik)
 export function animateCharacter(c, speed, air, dt, turn = 0) {
+  const { lerp, clamp, smoothstep } = THREE.MathUtils;
   const blend = (from, to, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
   c.time += dt;
-  c.gait = blend(c.gait, speed, 9);
-  const walk = Math.min(1, c.gait / 1.6);                       // 0 diam, 1 bergerak
-  const run = THREE.MathUtils.clamp((c.gait - 3.4) / 3.6, 0, 1);  // 0 jalan, 1 lari
-  c.phase += c.gait * dt * (2.3 - run * 0.55);
+  c.gait = blend(c.gait, speed, 8);
+  c.airW = blend(c.airW, air ? 1 : 0, 14);
+  const walk = smoothstep(c.gait, 0.05, 1.6);                  // 0 diam, 1 bergerak
+  const run = smoothstep(c.gait, 3.4, 6.8);                    // 0 jalan, 1 lari
+  // Fase mengikuti panjang langkah, jadi telapak tidak meluncur di tanah.
+  const stepLength = lerp(0.45, 0.85, walk) + run * 0.85;
+  c.phase += (c.gait > 0.05 ? (Math.PI * c.gait) / stepLength : 0) * dt;
   const s = Math.sin(c.phase), cos = Math.cos(c.phase);
-  if (c.air && !air) c.land = 1;                                // baru mendarat: tekuk lutut
+  const side = s >= 0 ? 1 : -1;
+  c.stepped = side !== c.side && walk > 0.3 && !air;           // dipakai untuk suara langkah
+  c.side = side;
+  if (c.air && !air) c.land = 1;                               // baru mendarat: tekuk lutut
   c.air = air;
-  c.land = Math.max(0, c.land - dt * 4.5);
+  c.land = Math.max(0, c.land - dt * 3.6);
   const crouch = Math.sin(c.land * Math.PI) * 0.5;
-  const breath = Math.sin(c.time * 1.7) * (1 - walk);
+  const still = 1 - walk;
+  const breath = Math.sin(c.time * 1.8), shift = Math.sin(c.time * 0.55) * still;
+  const emote = walk < 0.15 && !air ? c.emote : null;
 
-  const set = (part, target, rate = 18) => { part.rotation.x = blend(part.rotation.x, target, rate); };
-  const stride = (0.52 + run * 0.38) * walk;
-  set(c.legs[0], air ? -0.75 : s * stride - crouch);
-  set(c.legs[1], air ? 0.15 : -s * stride - crouch);
-  set(c.knees[0], air ? 1.15 : Math.max(0, -cos) * (0.75 + run * 0.85) * walk + 0.05 + crouch * 2);
-  set(c.knees[1], air ? 0.7 : Math.max(0, cos) * (0.75 + run * 0.85) * walk + 0.05 + crouch * 2);
-  const swing = (0.42 + run * 0.6) * walk;
-  set(c.arms[0], air ? -1 : -s * swing + breath * 0.035, 14);
-  set(c.arms[1], air ? -1 : s * swing + breath * 0.035, 14);
-  const elbow = air ? -0.7 : -0.14 - run * 1.25;
-  set(c.elbows[0], elbow - Math.max(0, s) * 0.3 * walk, 10);
-  set(c.elbows[1], elbow - Math.max(0, -s) * 0.3 * walk, 10);
+  const pose = { hip: [0, 0], knee: [0, 0], foot: [0, 0], arm: [0, 0], armZ: [-0.09, 0.09], elbow: [0, 0], elbowZ: [0, 0] };
+  const stride = (0.46 + run * 0.36) * walk;
+  for (let i = 0; i < 2; i++) {
+    const p = c.phase + i * Math.PI;
+    const hip = Math.sin(p) * stride;
+    const swing = Math.max(0, -Math.cos(p - 0.25));            // kaki sedang diayun ke depan
+    const knee = (Math.pow(swing, 1.4) * (1.05 + run * 0.9) + Math.max(0, Math.cos(p)) * 0.14) * walk + 0.04 + still * Math.max(0, i ? shift : -shift) * 0.14;
+    pose.hip[i] = lerp(hip - crouch - run * 0.12, i ? 0.15 : -0.8, c.airW);
+    pose.knee[i] = lerp(knee + crouch * 2, i ? 0.6 : 1.2, c.airW);
+    pose.foot[i] = lerp(-(pose.hip[i] + pose.knee[i]) * 0.85 + Math.max(0, Math.sin(p)) * 0.3 * walk, 0.25, c.airW);
+    const arm = -Math.sin(p - 0.2) * (0.38 + run * 0.62) * walk + breath * 0.025 * still;
+    pose.arm[i] = lerp(arm, -1.1, c.airW);
+    pose.armZ[i] = (i ? 1 : -1) * lerp(0.09 + breath * 0.012 * still + run * 0.08, 0.6, c.airW);
+    pose.elbow[i] = lerp(-0.18 - run * 1.25 - Math.max(0, -Math.sin(p - 0.5)) * (0.35 + run * 0.3) * walk, -0.6, c.airW);
+  }
 
-  c.lean = blend(c.lean, walk * 0.05 + run * 0.2, 7);
-  c.roll = blend(c.roll, THREE.MathUtils.clamp(-turn * c.gait * 0.012, -0.2, 0.2), 7);
-  c.body.position.y = air ? 0 : Math.abs(cos) * (0.035 + run * 0.055) * walk - crouch * 0.22 + breath * 0.006;
-  c.body.rotation.set(c.lean + crouch * 0.25, s * 0.07 * walk, c.roll);
-  c.head.rotation.set(-c.lean * 0.7, Math.sin(c.time * 0.45) * 0.3 * (1 - walk), 0);
+  let sway = (s * 0.028 + 0) * walk + shift * 0.028;
+  let lift = Math.abs(cos) * (0.04 + run * 0.06) * walk - crouch * 0.22 + breath * 0.007 * still;
+  let lean = 0, yaw = s * (0.09 + run * 0.06) * walk, tilt = -shift * 0.02;
+  let headX = 0, headY = Math.sin(c.time * 0.37) * 0.35 * still * still - yaw * 0.8;
+
+  if (emote === 'lambai') {
+    pose.armZ[1] = 2.55; pose.arm[1] = -0.15;
+    pose.elbowZ[1] = Math.sin(c.time * 9) * 0.45 + 0.2;
+    headY = 0;
+  } else if (emote === 'angkat') {
+    pose.armZ = [-2.75, 2.75]; pose.elbow = [-0.25, -0.25]; headY = 0;
+  } else if (emote === 'duduk') {
+    pose.hip = [-1.5, -1.45]; pose.knee = [0.15, 0.55]; pose.foot = [0, 0];
+    pose.arm = [0.45, 0.45]; pose.elbow = [-0.15, -0.15];
+    lift = -0.8 + breath * 0.008; lean = -0.14; sway = 0;
+  } else if (emote === 'joget') {
+    const beat = c.time * 7.6, a = Math.sin(beat), half = Math.sin(beat / 2);
+    pose.arm = [-1.25 + a * 0.5, -1.25 - a * 0.5]; pose.elbow = [-1.3 - a * 0.3, -1.3 + a * 0.3];
+    pose.armZ = [-0.5 - half * 0.2, 0.5 - half * 0.2];
+    pose.knee = [0.25 + Math.max(0, a) * 0.45, 0.25 + Math.max(0, -a) * 0.45]; pose.hip = [-pose.knee[0] * 0.5, -pose.knee[1] * 0.5];
+    pose.foot = [-pose.knee[0] * 0.5, -pose.knee[1] * 0.5];
+    lift = -0.06 - Math.abs(a) * 0.05; sway = half * 0.09; yaw = half * 0.3; tilt = -half * 0.08; headY = -half * 0.25; headX = a * 0.08;
+  }
+
+  c.lean = blend(c.lean, walk * 0.04 + run * 0.2 + lean, 7);
+  c.roll = blend(c.roll, clamp(-turn * c.gait * 0.012, -0.2, 0.2), 6);
+  const set = (part, axis, target, rate = 28) => { part.rotation[axis] = blend(part.rotation[axis], target, rate); };
+  const soft = emote ? 10 : 28;
+  for (let i = 0; i < 2; i++) {
+    set(c.legs[i], 'x', pose.hip[i], soft);
+    set(c.knees[i], 'x', pose.knee[i], soft);
+    set(c.feet[i], 'x', pose.foot[i], soft);
+    set(c.arms[i], 'x', pose.arm[i], soft);
+    set(c.arms[i], 'z', pose.armZ[i], 10);
+    set(c.elbows[i], 'x', pose.elbow[i], soft);
+    set(c.elbows[i], 'z', pose.elbowZ[i], 20);
+  }
+  c.body.position.x = blend(c.body.position.x, sway, 12);
+  c.body.position.y = blend(c.body.position.y, air ? 0 : lift, emote ? 8 : 30);
+  c.body.rotation.set(c.lean + crouch * 0.25, blend(c.body.rotation.y, yaw, 14), c.roll + tilt);
+  c.head.rotation.set(-c.lean * 0.7 + headX, blend(c.head.rotation.y, headY, 8), -tilt);
 }
 
 // Bentuk samping mobil diekstrusi lalu ujungnya dibulatkan.
@@ -170,6 +281,8 @@ export function createCar(color = 0x6b3f3f) {
       if (z > 0) steer.push(pivot);
     }
   }
+  mergeLocal(car);
+  wheels.forEach(mergeLocal);
   vehicle.userData = { body: car, wheels, steer, radius: 0.43 };
   return vehicle;
 }
@@ -194,19 +307,53 @@ export function createNameTag(name) {
   return sprite;
 }
 
+// Balon ucapan di atas kepala
+export function createBubble(text) {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d');
+  const font = '600 28px sans-serif';
+  g.font = font;
+  const lines = [''];
+  for (const word of [...text].slice(0, 90).join('').split(/\s+/)) {
+    const next = `${lines.at(-1)} ${word}`.trim();
+    if (g.measureText(next).width > 420 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
+  }
+  const width = Math.min(440, Math.max(...lines.map((l) => g.measureText(l).width))) + 36;
+  canvas.width = width; canvas.height = lines.length * 36 + 22;
+  g.fillStyle = 'rgba(23,25,27,.88)';
+  g.beginPath();
+  g.roundRect(0, 0, canvas.width, canvas.height, 16);
+  g.fill();
+  g.font = font;
+  g.fillStyle = '#ecebe4';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, width / 2, 29 + i * 36, width - 24));
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+  sprite.scale.set(canvas.width / 120, canvas.height / 120, 1);
+  sprite.center.set(0.5, 0);
+  return sprite;
+}
+
 // Posisi duduk di motor
 export function poseRiding(c) {
+  c.emote = null;
   c.legs.forEach((l, i) => { l.rotation.x = -1.35; l.rotation.z = (i ? 1 : -1) * 0.12; });
   c.knees.forEach((k) => { k.rotation.x = 1.35; });
   c.arms.forEach((a) => { a.rotation.x = -0.95; });
   c.elbows.forEach((e) => { e.rotation.x = -0.35; });
 }
 export function resetPose(c) {
-  [...c.legs, ...c.knees, ...c.arms, ...c.elbows].forEach((p) => { p.rotation.x = 0; });
+  [...c.legs, ...c.knees, ...c.feet, ...c.arms, ...c.elbows].forEach((p) => { p.rotation.x = 0; });
+  c.arms.forEach((a, i) => { a.rotation.z = i ? 0.09 : -0.09; });
+  c.elbows.forEach((e) => { e.rotation.z = 0; });
   c.body.position.set(0, 0, 0);
   c.body.rotation.set(0, 0, 0);
   c.head.rotation.set(0, 0, 0);
-  c.gait = c.lean = c.roll = c.land = 0;
+  c.gait = c.lean = c.roll = c.land = c.airW = 0;
+  c.emote = null;
   c.air = false;
   c.legs.forEach((l) => { l.rotation.z = 0; });
 }
@@ -224,7 +371,6 @@ export function createMotor(color = 0x8f3b3b) {
     for (let k = 0; k < 3; k++) add(wheel, new THREE.BoxGeometry(0.03, 0.44, 0.025), chrome).rotation.x = (k * Math.PI) / 3;
     return wheel;
   });
-  bike.userData = { wheels, steer: [], radius: 0.35 };
   bike.rotation.order = 'YXZ';   // supaya motor miring mengikuti arahnya
   add(bike, capsule(0.2, 0.55).rotateX(Math.PI / 2), paint, 0, 0.62, -0.22).scale.set(1, 0.9, 1);
   add(bike, capsule(0.14, 0.62).rotateX(Math.PI / 2), trim, 0, 0.86, -0.3).scale.set(1.1, 0.55, 1);  // jok
@@ -234,6 +380,9 @@ export function createMotor(color = 0x8f3b3b) {
   add(bike, new THREE.CylinderGeometry(0.025, 0.025, 0.7, 10).rotateZ(Math.PI / 2), chrome, 0, 1.14, 0.48);
   add(bike, ball(0.1), mat(0xe8e3c8, { emissive: 0x555040 }), 0, 1.02, 0.6);
   add(bike, new THREE.CylinderGeometry(0.05, 0.06, 0.6, 10).rotateX(Math.PI / 2), chrome, 0.2, 0.4, -0.55);
+  wheels.forEach(mergeLocal);
+  mergeLocal(bike);
+  bike.userData = { wheels, steer: [], radius: 0.35 };
   return bike;
 }
 

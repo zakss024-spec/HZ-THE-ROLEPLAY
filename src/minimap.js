@@ -38,7 +38,7 @@ export function createMinimap(canvas, game) {
     g.fill();
   }
 
-  return function draw(target) {
+  function draw(target, waypoint) {
     const { pos, heading } = game.info();
     g.fillStyle = '#59604f';
     g.fillRect(0, 0, size, size);
@@ -46,6 +46,7 @@ export function createMinimap(canvas, game) {
     for (const v of game.vehicles()) dot(v.x, v.z, pos, v.kind === 'car' ? '#7b93ad' : '#d0a35a', 4);
     for (const o of game.others()) dot(o.x, o.z, pos, '#e8e8e8', 7);
     if (target) dot(target.x, target.z, pos, '#e8b62c', 11, true);
+    if (waypoint) dot(waypoint.x, waypoint.z, pos, '#6db7ff', 10, true);
     g.save();
     g.translate(size / 2, size / 2);
     g.rotate(Math.PI - heading);
@@ -58,5 +59,7 @@ export function createMinimap(canvas, game) {
     g.stroke();
     g.fill();
     g.restore();
-  };
+  }
+  draw.base = base;
+  return draw;
 }

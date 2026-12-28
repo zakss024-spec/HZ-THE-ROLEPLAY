@@ -66,7 +66,7 @@ export function initInput({ canvas, isActive, onChatKey }) {
     e.currentTarget.classList.toggle('on', touch.run);
     e.currentTarget.blur();
   });
-  for (const [id, code] of [['btn-jump', 'Space'], ['btn-car', 'KeyF']]) {
+  for (const [id, code] of [['btn-jump', 'Space'], ['btn-car', 'KeyF'], ['btn-horn', 'KeyH']]) {
     document.getElementById(id).addEventListener('pointerdown', (e) => { e.preventDefault(); pressed.add(code); });
   }
 }

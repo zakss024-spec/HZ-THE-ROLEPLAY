@@ -3,6 +3,11 @@ import { createGame } from './game.js';
 import { createJobs } from './jobs.js';
 import { createMinimap } from './minimap.js';
 import { PALETTE, cleanLook } from './models.js';
+import { createNeeds, MENU } from './needs.js';
+import { gameHour } from './daynight.js';
+import { places } from './world.js';
+import { createAudio } from './audio.js';
+import { createBigMap } from './bigmap.js';
 
 // Public browser credentials. Never put a Supabase service_role/secret key here.
 const SUPABASE_URL = 'https://bekmfbkuagqseophchcr.supabase.co';
@@ -48,12 +53,31 @@ let jobs = null;
 let drawMap = null;
 let mapTimer = 0;
 
+const audio = createAudio();
+let bigMap = null;
+
 const game = createGame($('scene'), {
-  onFrame: (dt) => {
+  onSound: (name, volume) => audio.play(name, volume),
+  onFrame: (dt, sound) => {
+    audio.frame(dt, sound, gameHour());
     if (!currentUser || !jobs) return;
+    $('btn-horn').classList.toggle('hidden', !sound.kind);
+    $('btn-run').classList.toggle('hidden', Boolean(sound.kind));
     jobs.update(dt);
+    needs.update(dt);
+    game.setTired(needs.tired);
+    updateShop();
+    const h = gameHour();
+    const time = `${String(Math.floor(h)).padStart(2, '0')}.${String(Math.floor((h % 1) * 6) * 10).padStart(2, '0')}`;
+    if ($('clock').textContent !== time) $('clock').textContent = time;
     mapTimer -= dt;
-    if (mapTimer <= 0) { mapTimer = 0.06; drawMap(jobs.target); }
+    if (mapTimer <= 0) {
+      mapTimer = 0.06;
+      const away = bigMap.distance();
+      $('way-label').textContent = away === null ? '' : `Penanda ${away} m`;
+      drawMap(jobs.target, bigMap.target);
+      if (!$('map-view').classList.contains('hidden')) bigMap.draw();
+    }
   },
   isActive: () => Boolean(currentUser),
   onSpeed: (kmh) => {
@@ -66,12 +90,27 @@ const game = createGame($('scene'), {
 
 jobs = createJobs({
   supabase, game,
+  onSound: (name) => audio.play(name),
   ui: { money: $('money'), payout: $('payout'), bar: $('job-bar'), arrow: $('job-arrow'), status: $('job-status'), cancel: $('job-cancel') },
 });
 drawMap = createMinimap($('minimap'), game);
+bigMap = createBigMap({ canvas: $('big-map'), game, base: drawMap.base, getTarget: () => jobs.target });
+
+const showMap = (open) => {
+  $('map-view').classList.toggle('hidden', !open);
+  if (open) { setChat(false); closeSheets(); bigMap.draw(); }
+};
+$('minimap').addEventListener('click', () => showMap(true));
+$('map-close').addEventListener('click', () => showMap(false));
+$('map-clear').addEventListener('click', () => { bigMap.clear(); bigMap.draw(); });
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input')) return;
+  if (e.code === 'KeyM' && currentUser) showMap($('map-view').classList.contains('hidden'));
+  if (e.code === 'Escape') showMap(false);
+});
 
 // ----- Panel kerja, baju, dan menu -----
-const sheets = [['job-btn', 'job-menu'], ['look-btn', 'look-menu'], ['menu-btn', 'main-menu']].map(([button, menu]) => [$(button), $(menu)]);
+const sheets = [['job-btn', 'job-menu'], ['look-btn', 'look-menu'], ['menu-btn', 'main-menu'], ['shop-btn', 'shop-menu'], ['emote-btn', 'emote-menu']].map(([button, menu]) => [$(button), $(menu)]);
 const lookMenu = $('look-menu');
 function closeSheets(except) {
   for (const [button, menu] of sheets) {
@@ -98,6 +137,28 @@ document.querySelectorAll('[data-job]').forEach((button) => button.addEventListe
   button.blur();
 }));
 $('job-cancel').addEventListener('click', () => jobs.cancel());
+
+document.querySelectorAll('[data-emote]').forEach((button) => button.addEventListener('click', () => {
+  game.emote(button.dataset.emote);
+  closeSheets();
+  button.blur();
+}));
+
+// ----- Suara dan grafik -----
+const soundButton = $('sound-btn'), gfxButton = $('gfx-btn');
+const GFX = { otomatis: 'Otomatis', tinggi: 'Tinggi', hemat: 'Hemat' };
+const label = () => {
+  soundButton.textContent = `Suara: ${audio.on ? 'nyala' : 'mati'}`;
+  gfxButton.textContent = `Grafik: ${GFX[game.quality.mode]}`;
+};
+soundButton.addEventListener('click', () => { audio.on = !audio.on; label(); soundButton.blur(); });
+gfxButton.addEventListener('click', () => {
+  const modes = Object.keys(GFX);
+  game.quality.set(modes[(modes.indexOf(game.quality.mode) + 1) % modes.length]);
+  label();
+  gfxButton.blur();
+});
+label();
 
 let look = cleanLook();
 const swatches = [];
@@ -126,6 +187,61 @@ for (const [part, label] of [['shirt', 'Baju'], ['pants', 'Celana'], ['hair', 'R
   lookMenu.append(row);
 }
 
+// ----- Warung: jajan untuk mengisi lapar dan haus -----
+const needs = createNeeds({ bars: { lapar: $('bar-lapar'), haus: $('bar-haus') } });
+const rupiah = (n) => 'Rp ' + n.toLocaleString('id-ID');
+let buying = false;
+
+function updateShop() {
+  const { pos, vehicle } = game.info();
+  const close = !vehicle && places.some((p) => p.type === 'warung' && Math.hypot(p.x - pos.x, p.z - pos.z) < 4.2);
+  $('shop-btn').classList.toggle('hidden', !close);
+  if (!close) $('shop-menu').classList.add('hidden');
+  else if (needs.tired) $('shop-note').textContent = 'Badan lemas, tidak kuat lari. Makan dan minum dulu.';
+}
+
+for (const item of MENU) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'job-option';
+  const gives = [item.lapar && `lapar +${item.lapar}`, item.haus && `haus +${item.haus}`].filter(Boolean).join(', ');
+  button.append(
+    Object.assign(document.createElement('strong'), { textContent: `${item.name}, ${rupiah(item.price)}` }),
+    Object.assign(document.createElement('span'), { textContent: `Isi ${gives}` }),
+  );
+  button.addEventListener('click', async () => {
+    if (buying) return;
+    buying = true;
+    const { data, error } = await supabase.rpc('hz_buy', { p_item: item.id });
+    buying = false;
+    if (error) {
+      $('shop-note').textContent = error.message.includes('not enough money')
+        ? 'Uang belum cukup. Ambil kerjaan dulu.' : 'Gagal jajan. Cek internet lalu coba lagi.';
+      audio.play('gagal');
+      return;
+    }
+    jobs.showMoney(data);
+    needs.consume(item);
+    audio.play('makan');
+    $('shop-note').textContent = `${item.name} sudah dinikmati.`;
+  });
+  $('shop-menu').append(button);
+}
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyE' && !e.repeat && !e.target.matches('input') && !$('shop-btn').classList.contains('hidden')) $('shop-btn').click();
+});
+
+// ----- Tombol kembali Android (hanya ada di APK) -----
+const nativeApp = window.Capacitor?.Plugins?.App;
+nativeApp?.addListener('backButton', () => {
+  const sheetOpen = sheets.some(([, menu]) => !menu.classList.contains('hidden'));
+  if (!$('map-view').classList.contains('hidden')) showMap(false);
+  else if (sheetOpen) closeSheets();
+  else if (currentUser && !chatPanel.classList.contains('closed')) setChat(false);
+  else if (currentUser) $('menu-btn').click();
+  else nativeApp.minimizeApp();
+});
+
 // ----- Pemain lain (Supabase Realtime broadcast) -----
 const sessionId = crypto.randomUUID();
 let cityChannel = null;
@@ -143,7 +259,7 @@ function joinCity() {
 
 setInterval(() => {
   if (cityChannel?.state === 'joined') {
-    cityChannel.send({ type: 'broadcast', event: 'state', payload: { id: sessionId, name: playerName, ...game.getState() } });
+    cityChannel.send({ type: 'broadcast', event: 'state', payload: { id: sessionId, u: currentUser?.id, name: playerName, ...game.getState() } });
   }
   game.dropStale(8000);
   $('online-count').textContent = currentUser ? `${game.remoteCount + 1} pemain di kota` : '';
@@ -162,6 +278,8 @@ function showSignedIn(user) {
   setUnread(0);
   applyLook(user.user_metadata?.look);
   jobs.loadMoney();
+  needs.load(user.id);
+  game.setSelf(user.id);
   loadChat();
   subscribeToChat();
   joinCity();
@@ -171,6 +289,9 @@ function showSignedOut() {
   currentUser = null;
   jobs.cancel();
   closeSheets();
+  game.setSelf(null);
+  $('map-view')?.classList.add('hidden');
+  bigMap?.clear();
   authPanel.classList.remove('hidden');
   gameHud.classList.add('hidden');
   chatPanel.classList.add('hidden');
@@ -239,6 +360,17 @@ supabase.auth.onAuthStateChange((_event, session) => {
 });
 
 // ----- Global chat (Postgres + Realtime) -----
+// "/me mengangguk" jadi aksi karakter, "/do pintu terkunci" jadi keterangan adegan.
+function roleplay(row) {
+  const match = /^\/(me|do)\s+(.+)/is.exec(row.message);
+  if (!match) return { line: row.message, bubble: row.message, action: false };
+  const [, kind, text] = match;
+  const who = row.username || 'Player';
+  return kind.toLowerCase() === 'me'
+    ? { line: `* ${who} ${text}`, bubble: `* ${text}`, action: true }
+    : { line: `* ${text} (( ${who} ))`, bubble: `(( ${text} ))`, action: true };
+}
+
 function addChatMessage(row) {
   const empty = chatMessages.querySelector('.chat-empty');
   if (empty) empty.remove();
@@ -258,7 +390,9 @@ function addChatMessage(row) {
   time.textContent = new Date(row.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const body = document.createElement('div');
   body.className = 'message-body';
-  body.textContent = row.message;
+  const said = roleplay(row);
+  body.textContent = said.line;
+  if (said.action) item.classList.add('action');
 
   meta.append(name, time);
   item.append(meta, body);
@@ -295,6 +429,8 @@ function subscribeToChat() {
     .channel('arp-global-chat')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'global_chat' }, (payload) => {
       addChatMessage(payload.new);
+      game.say(payload.new.user_id, roleplay(payload.new).bubble);
+      if (payload.new.user_id !== currentUser?.id) audio.play('pesan');
       if (chatPanel.classList.contains('closed') && payload.new.user_id !== currentUser?.id) setUnread(unread + 1);
     })
     .subscribe((status) => {

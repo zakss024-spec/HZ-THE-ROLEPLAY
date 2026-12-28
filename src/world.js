@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as tex from './textures.js';
 import { createWarung, createPosRonda } from './models.js';
+import { mergeCity } from './merge.js';
 
 export const LIMIT = 100;          // batas peta
 export const colliders = [];       // kotak gedung: {minX,maxX,minZ,maxZ}
@@ -32,9 +33,13 @@ function flat(scene, w, d, map, x, y, z, tile = 6) {
   scene.add(mesh);
 }
 
-export function buildCity(scene) {
-  scene.fog = new THREE.Fog(0xb9c1c0, 50, 185);
-  scene.add(new THREE.HemisphereLight(0xcfdde8, 0x6a6052, 1.0));
+export function buildCity(world) {
+  const scene = new THREE.Group();
+  world.add(scene);
+  world.fog = new THREE.Fog(0xb9c1c0, 50, 185);
+  const hemi = new THREE.HemisphereLight(0xcfdde8, 0x6a6052, 1.0);
+  world.add(hemi);
+  const glow = tex.lights();
 
   const asphalt = tex.asphalt(), pavement = tex.pavement(), grass = tex.grass(), roofMap = tex.roof();
   const walls = [['#a19a8c', 0], ['#96675a', 1], ['#8b969a', 0], ['#a88d72', 1], ['#8d9785', 0]].map(([c, style]) => tex.facade(c, style));
@@ -77,7 +82,10 @@ export function buildCity(scene) {
     }
   }
   instances(scene, poles, 0x3f4547, true);
-  instances(scene, heads, 0xd9d3bd);
+  const lampHeads = instances(scene, heads, 0xd9d3bd).material;
+  lampHeads.emissive.set(0xffd89a);
+  lampHeads.emissiveIntensity = 0;
+  const pools = lampPools(scene, heads);
 
   const centers = [-80, -48, -16, 16, 48, 80];
   for (const cx of centers) {
@@ -91,7 +99,14 @@ export function buildCity(scene) {
         const floors = 2 + Math.floor(rand() * 4), h = floors * 2.8;
         const x = cx + ox, z = cz + oz;
         const wall = walls[Math.floor(rand() * walls.length)];
-        const side = (width) => mat(0xffffff, tiled(wall, Math.round(width / 2.4), floors));
+        const side = (width) => {
+          const cols = Math.round(width / 2.4);
+          const m = mat(0xffffff, tiled(wall, cols, floors));
+          m.emissiveMap = tiled(glow, cols / 4, floors / 4);
+          m.emissive.set(0xffffff);
+          m.emissiveIntensity = 0;
+          return m;
+        };
         const sx = side(d), sz = side(w), top = mat(0xffffff, tiled(roofMap, 2, 2));
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sx, sx, top, top, sz, sz]);
         b.position.set(x, h / 2, z);
@@ -112,6 +127,25 @@ export function buildCity(scene) {
       }
     }
   }
+  return { hemi, windows: mergeCity(scene), lampHeads, pools };
+}
+
+// Genangan cahaya di bawah lampu jalan: jauh lebih ringan daripada lampu sungguhan.
+function lampPools(scene, heads) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d');
+  const light = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  light.addColorStop(0, 'rgba(255,212,140,1)');
+  light.addColorStop(1, 'rgba(255,212,140,0)');
+  g.fillStyle = light;
+  g.fillRect(0, 0, 64, 64);
+  const material = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), material, heads.length);
+  const m = new THREE.Matrix4();
+  heads.forEach(([x, , z], i) => mesh.setMatrixAt(i, m.makeTranslation(x, 0.08, z)));
+  scene.add(mesh);
+  return material;
 }
 
 function stall(scene, type, x, z, face) {
@@ -153,12 +187,14 @@ function instances(scene, boxes, color, shadow = false) {
   boxes.forEach(([x, y, z, w, h, d], i) => mesh.setMatrixAt(i, m.makeScale(w, h, d).setPosition(x, y, z)));
   mesh.castShadow = shadow;
   scene.add(mesh);
+  return mesh;
 }
 
 // Dorong lingkaran (pemain/mobil) keluar dari gedung. Mengembalikan true jika menabrak.
-export function collide(pos, radius) {
+export function collide(pos, radius, wallsOnly = false) {
   let hit = false;
   for (const c of colliders) {
+    if (wallsOnly && c.maxX - c.minX < 1) continue;   // tiang dan batang pohon
     const nx = Math.max(c.minX, Math.min(pos.x, c.maxX));
     const nz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
     const dx = pos.x - nx, dz = pos.z - nz;
@@ -227,6 +263,10 @@ export function buildSky(scene, renderer) {
   pmrem.dispose();
 
   return {
+    tint(color) {
+      dome.material.color.copy(color);
+      for (const c of clouds.children) c.material.color.copy(color);
+    },
     update(camera, dt) {
       dome.position.copy(camera.position);
       clouds.position.set(camera.position.x, 0, camera.position.z);

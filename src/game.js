@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { buildCity, buildSky, collide } from './world.js';
-import { createCharacter, animateCharacter, createCar, createMotor, createNameTag, poseRiding, resetPose, cleanLook, animateVehicle } from './models.js';
+import { createCharacter, animateCharacter, createCar, createMotor, createNameTag, poseRiding, resetPose, cleanLook, animateVehicle, createBubble } from './models.js';
+import { createNpcs } from './npc.js';
+import { createDayNight } from './daynight.js';
+import { createQuality } from './quality.js';
 import { initInput, keys, stick, look, touch, consume } from './input.js';
 
 const KINDS = {
@@ -8,20 +11,20 @@ const KINDS = {
   motor: { code: 2, make: createMotor, max: 19, accel: 13, turn: 2.6, radius: 0.55, ends: 0.6, side: 1.1 },
 };
 
-export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed }) {
+export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed, onSound }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 220);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  const fine = matchMedia('(pointer: fine)').matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: fine || devicePixelRatio < 2, powerPreference: 'high-performance' });
+  const quality = createQuality(renderer, fine);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = fine ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   host.appendChild(renderer.domElement);
-  buildCity(scene);
+  const city = buildCity(scene);
   const sky = buildSky(scene, renderer);
-  const fine = matchMedia('(pointer: fine)').matches;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const sun = new THREE.DirectionalLight(0xffdfb4, 2.4);
@@ -31,21 +34,38 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 110 });
   scene.add(sun, sun.target);
+  const daylight = createDayNight(scene, { sun, city, sky });
+  const npcs = createNpcs(scene);
+  const bubbles = new Map();   // uid -> { sprite, left }
+  let tired = false, selfId = null, horns = 0, hornWait = 0, wasHit = false;
+  // Suara dari sumber di dunia: makin jauh makin pelan.
+  const soundAt = (name, p) => {
+    const d = p.distanceTo(me.group.position);
+    if (d < 45) onSound?.(name, Math.pow(1 - d / 45, 1.5));
+  };
+  function dropBubble(id) {
+    const b = bubbles.get(id);
+    if (!b) return;
+    scene.remove(b.sprite);
+    b.sprite.material.map.dispose();
+    b.sprite.material.dispose();
+    bubbles.delete(id);
+  }
 
   let look_ = cleanLook();
   let me = createCharacter(look_);
-  me.group.position.set(2.5, 0, 8);
+  me.group.position.set(5.6, 0, 12);
   me.group.rotation.y = Math.PI;
   scene.add(me.group);
 
   // Kendaraan parkir (belum disinkronkan antar pemain)
   const cars = [
-    ['car', -2.2, 2, 0x6b3f3f], ['car', -2.2, -12, 0x3f556b], ['car', 12, 2.2, 0x8a8a84], ['car', -34.2, 14, 0x4d5c47],
+    ['car', -3.55, 2, 0x6b3f3f], ['car', -3.55, -12, 0x3f556b], ['car', 12, 3.55, 0x8a8a84], ['car', -35.55, 14, 0x4d5c47],
     ['motor', 6.2, 6, 0x8f3b3b], ['motor', 6.2, 9, 0x35506b], ['motor', -26, 5.4, 0x2f2f33], ['motor', 38, -26.5, 0x5b6b45],
   ].map(([kind, x, z, color]) => {
     const mesh = KINDS[kind].make(color);
     mesh.position.set(x, 0, z);
-    mesh.rotation.y = z === 2.2 || z === 5.4 ? Math.PI / 2 : Math.PI;
+    mesh.rotation.y = z === 3.55 || z === 5.4 ? Math.PI / 2 : Math.PI;
     scene.add(mesh);
     return { kind, mesh, color, speed: 0 };
   });
@@ -57,7 +77,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
   let vy = 0;
   let walkSpeed = 0, wasActive = false, zoom = 1, fov = 62;
   const heading = new THREE.Vector2(0, -1);
-  const follow = new THREE.Vector3(2.5, 1.6, 8);
+  const follow = new THREE.Vector3(5.6, 1.6, 12);
   const focus = new THREE.Vector3();
   const remotes = new Map();
   const near = () => cars
@@ -85,9 +105,11 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       walkSpeed = 0;
       me.group.rotation.z = 0;
       seat(me, me.group, null);
+      onSound?.('pintu');
     } else if (near()) {
       driving = near();
       seat(me, me.group, driving.kind);
+      onSound?.(driving.kind === 'car' ? 'pintu' : 'starter');
       me.group.position.y = 0;
       vy = 0;
     }
@@ -96,7 +118,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
   function walk(ix, iz, dt) {
     const p = me.group.position;
     const amount = Math.min(1, Math.hypot(ix, iz));
-    const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.run;
+    const running = !tired && (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.run);
     const wanted = amount > 0.1 ? (running ? 7.2 : 3.1) * amount : 0;
     // Percepatan dan pengereman bertahap supaya tidak patah-patah
     walkSpeed += (wanted - walkSpeed) * (1 - Math.exp(-(wanted > walkSpeed ? 7 : 11) * dt));
@@ -115,17 +137,20 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     }
     p.x += heading.x * walkSpeed * dt;
     p.z += heading.y * walkSpeed * dt;
-    if (consume('Space') && p.y === 0) vy = 6;
+    if (consume('Space') && p.y === 0) { vy = 6; onSound?.('lompat'); }
+    const high = p.y > 0.05;
     vy -= 17 * dt;
     p.y = Math.max(0, p.y + vy * dt);
     if (p.y === 0) vy = 0;
     collide(p, 0.45);
-    for (const v of cars) {
-      const c = { mesh: v.mesh, r: v.kind === 'car' ? 1.6 : 0.8 };
+    for (const c of [...cars.map((v) => ({ mesh: v.mesh, r: v.kind === 'car' ? 1.6 : 0.8 })), ...npcs.cars().map((mesh) => ({ mesh, r: 1.6 }))]) {
       const dx = p.x - c.mesh.position.x, dz = p.z - c.mesh.position.z, d = Math.hypot(dx, dz);
       if (d < c.r && d > 0.001) { p.x += (dx / d) * (c.r - d); p.z += (dz / d) * (c.r - d); }
     }
+    if (high && p.y === 0) onSound?.('mendarat');
+    if (amount > 0.1) me.emote = null;
     animateCharacter(me, walkSpeed, p.y > 0, dt, turned);
+    if (me.stepped) onSound?.('langkah', walkSpeed > 4 ? 1 : 0.55);
   }
 
   function drive(ix, iz, dt) {
@@ -147,7 +172,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     for (const off of [spec.ends, -spec.ends]) {
       const pt = { x: m.position.x + Math.sin(h) * off, z: m.position.z + Math.cos(h) * off };
       const bx = pt.x, bz = pt.z;
-      for (const other of cars) {
+      for (const other of [...cars, ...npcs.cars().map((mesh) => ({ mesh, kind: 'car' }))]) {
         if (other === car) continue;
         const dx = pt.x - other.mesh.position.x, dz = pt.z - other.mesh.position.z, d = Math.hypot(dx, dz);
         const gap = spec.radius + KINDS[other.kind].radius + 0.2;
@@ -157,7 +182,12 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       m.position.x += pt.x - bx;
       m.position.z += pt.z - bz;
     }
-    if (hit) car.speed *= Math.exp(-8 * dt);
+    if (hit) {
+      if (!wasHit && Math.abs(car.speed) > 4) onSound?.('tabrak', Math.min(1, Math.abs(car.speed) / 14));
+      car.speed *= Math.exp(-8 * dt);
+    }
+    wasHit = hit;
+    if (keys.has('Space') && Math.abs(car.speed) > 8) onSound?.('decit', 0.6);
     animateVehicle(m, car.speed, ix, (car.speed - speedBefore) / Math.max(dt, 0.001), dt);
     me.group.position.set(m.position.x, 0, m.position.z);
     me.group.rotation.y = h;
@@ -186,11 +216,17 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     iz = THREE.MathUtils.clamp(iz, -1, 1);
     if (consume('KeyF') && active) toggleCar();
     if (driving) drive(ix, iz, dt); else walk(ix, iz, dt);
+    hornWait -= dt;
+    if (consume('KeyH') && active && driving && hornWait <= 0) {
+      hornWait = 0.6;
+      horns++;
+      onSound?.(driving.kind === 'car' ? 'klakson' : 'klakson-motor');
+    }
     onHint(!active || driving || !near() ? '' : fine ? 'Tekan F untuk naik' : 'Ketuk Naik untuk berkendara');
     onSpeed?.(active && driving ? Math.round(Math.abs(driving.speed) * 3.6) : null);
 
     focus.copy(driving ? driving.mesh.position : me.group.position);
-    focus.y += 1.6;
+    focus.y += me.emote === 'duduk' ? 0.9 : 1.6;
     follow.lerp(focus, 1 - Math.exp(-16 * dt));
     if (follow.distanceTo(focus) > 6) follow.copy(focus);
     let d = driving ? dist + 2.5 : dist;
@@ -208,7 +244,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     let k = 1;
     for (let t = 0.15; t <= 1; t += 0.05) {
       const probe = { x: follow.x + Math.sin(yaw) * Math.cos(camPitch) * d * t, z: follow.z + Math.cos(yaw) * Math.cos(camPitch) * d * t };
-      if (collide(probe, 0.3)) { k = Math.max(0.15, t - 0.05); break; }
+      if (collide(probe, 0.3, true)) { k = Math.max(0.15, t - 0.05); break; }
     }
     zoom += (k - zoom) * (1 - Math.exp(-(k < zoom ? 22 : 4) * dt));
     camera.position.set(
@@ -218,6 +254,21 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     );
     camera.lookAt(follow);
     sky.update(camera, dt);
+    daylight(dt);
+    npcs.update(dt, camera.position, active ? [me.group.position, ...[...remotes.values()].map((r) => r.root.position)] : []);
+    let traffic = 0;
+    for (const n of npcs.list) {
+      traffic = Math.max(traffic, (1 - n.mesh.position.distanceTo(me.group.position) / 22) * Math.min(1, n.speed / 6));
+      if (n.honk && !n.honked && active) soundAt('klakson', n.mesh.position);
+      n.honked = n.honk;
+    }
+    quality.tick(dt);
+    for (const [id, b] of bubbles) {
+      const at = id === selfId ? me.group.position : [...remotes.values()].find((r) => r.uid === id)?.root.position;
+      b.left -= dt;
+      if (!at || b.left <= 0) { dropBubble(id); continue; }
+      b.sprite.position.set(at.x, at.y + 2.85, at.z);
+    }
     sun.position.set(focus.x - 26, 30, focus.z + 18);
     sun.target.position.copy(focus);
 
@@ -234,7 +285,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       if (r.kind === 'motor') r.character.group.rotation.z = r.ride.rotation.z;
       if (!r.kind) animateCharacter(r.character, Math.min(moved, 8), r.root.position.y > 0.1, dt, rate);
     }
-    onFrame?.(dt);
+    onFrame?.(dt, { kind: active ? driving?.kind || null : null, speed: driving ? Math.abs(driving.speed) : 0, traffic: active ? Math.max(0, traffic) : 0 });
   }
 
   const clock = new THREE.Clock();
@@ -250,6 +301,9 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
 
   return {
     scene,
+    quality,
+    moving: () => npcs.list.map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z })),
+    emote(name) { if (!driving) me.emote = me.emote === name ? null : name; },
     // Keadaan untuk pekerjaan dan peta
     info() {
       const o = driving ? driving.mesh : me.group;
@@ -270,7 +324,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     },
     getState() {
       const o = driving ? driving.mesh : me.group;
-      return { x: o.position.x, y: o.position.y, z: o.position.z, h: o.rotation.y, v: driving ? KINDS[driving.kind].code : 0, c: driving ? driving.color : 0, look: look_ };
+      return { x: o.position.x, y: o.position.y, z: o.position.z, h: o.rotation.y, v: driving ? KINDS[driving.kind].code : 0, c: driving ? driving.color : 0, e: me.emote, n: horns, look: look_ };
     },
     updateRemote(id, name, s) {
       if (![s.x, s.y, s.z, s.h].every(Number.isFinite)) return;
@@ -300,9 +354,25 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
         r.kind = kind;
         r.rideKey = rideKey;
       }
+      r.uid = typeof s.u === 'string' ? s.u : null;
       r.target.set(s.x, s.y, s.z);
+      r.character.emote = ['lambai', 'duduk', 'joget', 'angkat'].includes(s.e) && !kind ? s.e : null;
+      if (Number.isInteger(s.n) && r.horns !== undefined && s.n !== r.horns && kind) soundAt(kind === 'car' ? 'klakson' : 'klakson-motor', r.root.position);
+      r.horns = s.n;
       r.heading = s.h;
       r.seen = performance.now();
+    },
+    setSelf(id) {
+      selfId = id;
+      if (!id) for (const key of [...bubbles.keys()]) dropBubble(key);
+    },
+    setTired(value) { tired = value; },
+    say(uid, text) {
+      dropBubble(uid);
+      const sprite = createBubble(text);
+      sprite.position.y = -20;
+      scene.add(sprite);
+      bubbles.set(uid, { sprite, left: 6 });
     },
     removeRemote(id) {
       const r = remotes.get(id);
