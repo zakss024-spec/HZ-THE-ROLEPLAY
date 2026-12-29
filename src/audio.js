@@ -3,7 +3,18 @@ export function createAudio() {
   let ctx = null, master, noise, engine, traffic, city;
   let on = true;
   try { on = localStorage.getItem('asterra-suara') !== 'mati'; } catch { /* default menyala */ }
-  let chirp = 2;
+  let chirp = 2, siren;
+  // Rekaman senjata asli (CC0, lihat assets/CREDITS.md).
+  const SAMPLES = ['pistol', 'smg', 'rifle', 'shotgun', 'distant', 'reload-pistol', 'reload-rifle', 'pump'];
+  const buffers = {};
+  const files = SAMPLES.map((name) => fetch(`./assets/sounds/${name}.ogg`).then((r) => r.arrayBuffer()).then((data) => [name, data]).catch(() => null));
+  function sample(name, volume) {
+    const src = ctx.createBufferSource();
+    src.buffer = buffers[name];
+    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    src.connect(gain(volume));
+    src.start();
+  }
 
   const gain = (value, to = master) => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
   const filter = (type, freq, to, q = 1) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; f.connect(to); return f; };
@@ -55,6 +66,7 @@ export function createAudio() {
     ambil: (v) => { tone(520, 0.12, { type: 'triangle', volume: 0.16 * v }); tone(780, 0.18, { type: 'triangle', volume: 0.16 * v, delay: 0.1 }); },
     uang: (v) => [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.22, { type: 'triangle', volume: 0.13 * v, delay: i * 0.07 })),
     makan: (v) => { for (let i = 0; i < 3; i++) burst(0.08, { freq: 1100, type: 'bandpass', volume: 0.3 * v, delay: i * 0.17 }); },
+    borgol: (v) => { for (const d of [0, 0.11, 0.19]) burst(0.045, { freq: 3400, type: 'bandpass', q: 6, volume: 0.5 * v, delay: d }); },
     gagal: (v) => tone(220, 0.22, { to: 150, type: 'sawtooth', volume: 0.1 * v }),
   };
 
@@ -75,6 +87,19 @@ export function createAudio() {
     engine = { out, cut, oscs };
     traffic = loop(330, 'lowpass');
     city = loop(180, 'lowpass');
+    for (const file of files) file.then((got) => got && ctx.decodeAudioData(got[1]).then((b) => { buffers[got[0]] = b; }).catch(() => {}));
+    // Sirene: nada dua tingkat yang berayun.
+    const horn = gain(0), tone1 = ctx.createOscillator(), sweep = ctx.createOscillator(), depth = ctx.createGain();
+    tone1.type = 'sawtooth';
+    tone1.frequency.value = 760;
+    sweep.frequency.value = 0.55;
+    depth.gain.value = 230;
+    sweep.connect(depth);
+    depth.connect(tone1.frequency);
+    tone1.connect(filter('lowpass', 2200, horn));
+    tone1.start();
+    sweep.start();
+    siren = horn;
   }
   // Perangkat hanya mengizinkan suara setelah disentuh.
   addEventListener('pointerdown', start);
@@ -90,10 +115,14 @@ export function createAudio() {
       if (master) master.gain.value = on ? 1 : 0;
     },
     play(name, volume = 1) {
-      if (ctx?.state === 'running' && on) SOUNDS[name]?.(volume);
+      if (ctx?.state !== 'running' || !on) return;
+      if (buffers[name]) {
+        if (volume < 0.3 && buffers.distant && !name.startsWith('reload')) sample('distant', volume * 2);
+        else sample(name, volume * 0.8);
+      } else SOUNDS[name]?.(volume);
     },
     // Dipanggil tiap frame: mesin, lalu lintas, dan suasana kota.
-    frame(dt, { kind, speed, traffic: near }, hour) {
+    frame(dt, { kind, speed, traffic: near, siren: police = 0 }, hour) {
       if (ctx?.state !== 'running' || !on) return;
       const t = ctx.currentTime;
       const gear = speed < 0.5 ? 0 : (speed % 7) / 7;
@@ -105,6 +134,7 @@ export function createAudio() {
       engine.out.gain.setTargetAtTime(kind ? 0.07 + Math.min(0.06, speed * 0.004) : 0, t, 0.12);
       traffic.gain.setTargetAtTime(near * 0.28, t, 0.2);
       city.gain.setTargetAtTime(0.05, t, 0.5);
+      siren.gain.setTargetAtTime(police * police * 0.11, t, 0.15);
       chirp -= dt;
       if (chirp > 0) return;
       const day = hour > 5.5 && hour < 18;

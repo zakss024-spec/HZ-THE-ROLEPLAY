@@ -8,6 +8,7 @@ import { gameHour } from './daynight.js';
 import { places } from './world.js';
 import { createAudio } from './audio.js';
 import { createBigMap } from './bigmap.js';
+import { createCareer } from './career.js';
 
 // Public browser credentials. Never put a Supabase service_role/secret key here.
 const SUPABASE_URL = 'https://bekmfbkuagqseophchcr.supabase.co';
@@ -55,6 +56,60 @@ let mapTimer = 0;
 
 const audio = createAudio();
 let bigMap = null;
+let career = null;
+
+let toastTimer = 0;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 4500);
+}
+
+// Adegan sinematik saat polisi tiba di dekat pemain.
+let cinema = true;
+try { cinema = localStorage.getItem('asterra-sinema') !== 'mati'; } catch { /* default menyala */ }
+function playScene(data) {
+  const { pos, vehicle } = game.info();
+  if (!cinema || vehicle || career.fighting || career.busy || Math.hypot(pos.x - data.crook.x, pos.z - data.crook.z) > 40) return;
+  document.body.classList.add('cinema');
+  $('cine').classList.remove('hidden');
+  game.cinematic(data.car, data.crook, 4.5, () => {
+    document.body.classList.remove('cinema');
+    $('cine').classList.add('hidden');
+  });
+}
+
+function onCrime(name, data) {
+  if (!currentUser) return;
+  if (name === 'report') {
+    const { pos } = game.info();
+    toast(`Laporan 110: ${data.label}, ${Math.round(Math.hypot(pos.x - data.x, pos.z - data.z))} m dari kamu`);
+  } else if (name === 'arrive') playScene(data);
+  else if (name === 'solved') {
+    toast('Situasi aman. Pelaku dibawa ke kantor polisi.');
+    if (game.crime.playerCaught) career.solved(); else career.failed();
+  } else if (name === 'lost') career.failed();
+}
+
+function updateCombat() {
+  const state = game.combat.status(), allowed = game.combat.allowed.length > 0;
+  const driving = Boolean(game.info().vehicle);
+  $('btn-weapon').classList.toggle('hidden', !allowed || driving);
+  $('btn-fire').classList.toggle('hidden', !state || driving);
+  $('btn-reload').classList.toggle('hidden', !state || driving);
+  $('ammo').classList.toggle('hidden', !state || driving);
+  if (state) {
+    const text = state.reloading ? `${state.name}: isi ulang` : `${state.name} ${state.ammo}/${state.mag}`;
+    if ($('ammo').textContent !== text) $('ammo').textContent = text;
+  }
+  const suspect = career.duty === 'polisi' && !driving && game.crime.arrestable(game.info().pos);
+  $('arrest-btn').classList.toggle('hidden', !suspect);
+}
+function arrest() {
+  const suspect = career.duty === 'polisi' && game.crime.arrestable(game.info().pos);
+  if (suspect) game.crime.arrest(suspect);
+}
 
 const game = createGame($('scene'), {
   onSound: (name, volume) => audio.play(name, volume),
@@ -64,6 +119,8 @@ const game = createGame($('scene'), {
     $('btn-horn').classList.toggle('hidden', !sound.kind);
     $('btn-run').classList.toggle('hidden', Boolean(sound.kind));
     jobs.update(dt);
+    career.update(dt);
+    updateCombat();
     needs.update(dt);
     game.setTired(needs.tired);
     updateShop();
@@ -75,11 +132,25 @@ const game = createGame($('scene'), {
       mapTimer = 0.06;
       const away = bigMap.distance();
       $('way-label').textContent = away === null ? '' : `Penanda ${away} m`;
-      drawMap(jobs.target, bigMap.target);
+      drawMap(jobs.target || career.target || (career.fighting ? game.crime.marker : null), bigMap.target);
       if (!$('map-view').classList.contains('hidden')) bigMap.draw();
     }
   },
   isActive: () => Boolean(currentUser),
+  onCrime,
+  onAim: (x, y) => {
+    const mark = $('crosshair');
+    mark.classList.toggle('hidden', x === null);
+    if (x !== null) { mark.style.left = `${x * 100}%`; mark.style.top = `${y * 100}%`; }
+  },
+  onHealth: (hp, hit, fainted) => {
+    const bar = $('bar-sehat');
+    bar.style.setProperty('--fill', `${hp}%`);
+    bar.classList.toggle('low', hp < 35);
+    bar.setAttribute('aria-valuenow', Math.round(hp));
+    if (hit) navigator.vibrate?.(60);
+    if (fainted) { bar.style.setProperty('--fill', '100%'); career.cancel(); toast('Kamu pingsan kena tembak, lalu dibawa pulang.'); }
+  },
   onSpeed: (kmh) => {
     $('speed').classList.toggle('hidden', kmh === null);
     if (kmh !== null) $('speed').firstElementChild.textContent = kmh;
@@ -93,6 +164,14 @@ jobs = createJobs({
   onSound: (name) => audio.play(name),
   ui: { money: $('money'), payout: $('payout'), bar: $('job-bar'), arrow: $('job-arrow'), status: $('job-status'), cancel: $('job-cancel') },
 });
+career = createCareer({
+  supabase, game,
+  onSound: (name, volume) => audio.play(name, volume),
+  onStart: () => jobs.cancel(),
+  onPay: (money, pay) => { if (pay) jobs.showMoney(money); },
+  ui: { box: $('career-box'), bar: $('job-bar'), arrow: $('job-arrow'), status: $('job-status'), cancel: $('job-cancel'), rank: $('rank'), toast, close: () => closeSheets() },
+});
+game.isFighting = () => career.fighting;
 drawMap = createMinimap($('minimap'), game);
 bigMap = createBigMap({ canvas: $('big-map'), game, base: drawMap.base, getTarget: () => jobs.target });
 
@@ -132,11 +211,15 @@ for (const [button, menu] of sheets) {
 addEventListener('keydown', (e) => { if (e.code === 'Escape') { closeSheets(); setChat(false); } });
 $('scene').addEventListener('pointerdown', () => closeSheets());
 document.querySelectorAll('[data-job]').forEach((button) => button.addEventListener('click', () => {
+  career.cancel();
   jobs.start(button.dataset.job);
   closeSheets();
   button.blur();
 }));
-$('job-cancel').addEventListener('click', () => jobs.cancel());
+$('job-cancel').addEventListener('click', () => { jobs.cancel(); career.cancel(); });
+$('arrest-btn').addEventListener('click', arrest);
+addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && !e.target.matches('input') && currentUser) arrest(); });
+$('cine').addEventListener('click', () => game.endCinematic());
 
 document.querySelectorAll('[data-emote]').forEach((button) => button.addEventListener('click', () => {
   game.emote(button.dataset.emote);
@@ -159,6 +242,16 @@ gfxButton.addEventListener('click', () => {
   gfxButton.blur();
 });
 label();
+
+const cineButton = $('cine-btn');
+const cineLabel = () => { cineButton.textContent = `Adegan sinematik: ${cinema ? 'nyala' : 'mati'}`; };
+cineButton.addEventListener('click', () => {
+  cinema = !cinema;
+  try { localStorage.setItem('asterra-sinema', cinema ? 'nyala' : 'mati'); } catch { /* tidak tersimpan */ }
+  cineLabel();
+  cineButton.blur();
+});
+cineLabel();
 
 let look = cleanLook();
 const swatches = [];
@@ -236,6 +329,7 @@ const nativeApp = window.Capacitor?.Plugins?.App;
 nativeApp?.addListener('backButton', () => {
   const sheetOpen = sheets.some(([, menu]) => !menu.classList.contains('hidden'));
   if (!$('map-view').classList.contains('hidden')) showMap(false);
+  else if (!$('cine').classList.contains('hidden')) game.endCinematic();
   else if (sheetOpen) closeSheets();
   else if (currentUser && !chatPanel.classList.contains('closed')) setChat(false);
   else if (currentUser) $('menu-btn').click();
@@ -279,6 +373,7 @@ function showSignedIn(user) {
   applyLook(user.user_metadata?.look);
   jobs.loadMoney();
   needs.load(user.id);
+  career.load();
   game.setSelf(user.id);
   loadChat();
   subscribeToChat();
@@ -288,6 +383,8 @@ function showSignedIn(user) {
 function showSignedOut() {
   currentUser = null;
   jobs.cancel();
+  career?.reset();
+  game.endCinematic();
   closeSheets();
   game.setSelf(null);
   $('map-view')?.classList.add('hidden');

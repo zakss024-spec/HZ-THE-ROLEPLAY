@@ -61,12 +61,20 @@ export function initInput({ canvas, isActive, onChatKey }) {
   pad.addEventListener('pointerup', release);
   pad.addEventListener('pointercancel', release);
 
+  // Tombol tembak ditahan untuk senjata otomatis.
+  const fire = document.getElementById('btn-fire');
+  fire.addEventListener('pointerdown', (e) => { e.preventDefault(); keys.add('Fire'); fire.setPointerCapture(e.pointerId); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) fire.addEventListener(type, () => keys.delete('Fire'));
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('mousedown', (e) => { if (e.button === 2 && e.target === canvas) keys.add('Fire'); });
+  addEventListener('mouseup', (e) => { if (e.button === 2) keys.delete('Fire'); });
+
   document.getElementById('btn-run').addEventListener('click', (e) => {
     touch.run = !touch.run;
     e.currentTarget.classList.toggle('on', touch.run);
     e.currentTarget.blur();
   });
-  for (const [id, code] of [['btn-jump', 'Space'], ['btn-car', 'KeyF'], ['btn-horn', 'KeyH']]) {
+  for (const [id, code] of [['btn-jump', 'Space'], ['btn-car', 'KeyF'], ['btn-horn', 'KeyH'], ['btn-weapon', 'KeyQ'], ['btn-reload', 'KeyR']]) {
     document.getElementById(id).addEventListener('pointerdown', (e) => { e.preventDefault(); pressed.add(code); });
   }
 }

@@ -38,7 +38,13 @@ export const cleanLook = (look) => Object.fromEntries(Object.entries(PALETTE).ma
 // Seluruh karakter adalah satu mesh bertulang: ringan digambar, dan lutut serta siku melengkung halus.
 const skinMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
 
-export function createCharacter(look) {
+export const UNIFORMS = {
+  polisi: { top: 0x9a7d58, pants: 0x4a3b28, cap: 0x3a2f22 },
+  tentara: { top: 0x66743f, pants: 0x3c472a, cap: 0x2f3822 },
+  medis: { top: 0xe4e6e1, pants: 0x2f4f66 },
+};
+
+export function createCharacter(look, outfit) {
   const pick = cleanLook(look);
   const outer = new THREE.Group();
   const bones = [], parts = [];
@@ -62,7 +68,7 @@ export function createCharacter(look) {
   const limb = (upper, lower, radii, upperLen, lowerLen, colorAt) => tubes.push({ upper, lower, radii, upperLen, lowerLen, colorAt });
 
   const root = bone(outer);   // badan: bisa naik-turun dan condong
-  const skin = 0xb98a6c, hair = PALETTE.hair[pick.hair], top = PALETTE.shirt[pick.shirt], pants = PALETTE.pants[pick.pants];
+  const skin = 0xb98a6c, hair = PALETTE.hair[pick.hair], top = outfit?.top ?? PALETTE.shirt[pick.shirt], pants = outfit?.pants ?? PALETTE.pants[pick.pants];
   const shoe = 0x222326, dark = 0x1d1714;
 
   const shape = [[0, 0.99], [0.21, 1.0], [0.2, 1.1], [0.23, 1.28], [0.28, 1.43], [0.27, 1.52], [0.19, 1.59], [0.08, 1.63], [0, 1.63]];
@@ -84,6 +90,12 @@ export function createCharacter(look) {
   }
   part(head, small(0.03), skin, 0, -0.03, 0.18);
   part(head, new THREE.BoxGeometry(0.075, 0.013, 0.015), 0x7a4a42, 0, -0.095, 0.165);
+
+  if (outfit?.cap !== undefined) {
+    part(head, new THREE.CylinderGeometry(0.195, 0.2, 0.1, 16), outfit.cap, 0, 0.17, -0.01);
+    part(head, new THREE.BoxGeometry(0.22, 0.025, 0.14), outfit.cap, 0, 0.13, 0.19);
+  }
+  if (outfit?.mask) part(head, new THREE.BoxGeometry(0.27, 0.1, 0.07), 0x17181a, 0, -0.07, 0.15);
 
   const legs = [], knees = [], feet = [], arms = [], elbows = [];
   const joint = () => new THREE.SphereGeometry(1, 12, 8);

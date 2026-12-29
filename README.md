@@ -25,6 +25,9 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 - Perintah roleplay `/me` dan `/do`, dengan balon ucapan di atas kepala.
 - Pemain lain terlihat bergerak (Supabase Realtime broadcast).
 - Registrasi, login, dan global chat.
+- Karier berjenjang polisi, tentara, dan medis: latihan dulu, naik pangkat lewat tugas; XP dan gaji dihitung server (tabel `hz_careers`).
+- Senjata 3D (pistol, SMG, senapan serbu, shotgun) dengan rekaman suara asli, hanya untuk yang sedang dinas atau latihan.
+- Penjahat NPC (copet, perampok, geng) dengan warga yang melapor, mobil polisi bersirene, baku tembak, borgol, dan adegan sinematik. Kejadian ini berjalan di tiap perangkat (belum sama antar pemain).
 
 ## Kontrol
 
@@ -38,6 +41,10 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 | Klakson | H | Tombol Klakson |
 | Peta penuh | M | Ketuk peta kecil |
 | Jajan di warung | E | Tombol Jajan |
+| Ganti / simpan senjata | Q | Tombol Senjata |
+| Tembak | J atau klik kanan | Tombol Tembak |
+| Isi peluru | R | Tombol Isi |
+| Borgol pelaku | G | Tombol Borgol |
 | Kamera | Geser mouse, scroll untuk zoom | Geser layar |
 
 ## Menjalankan project
@@ -63,6 +70,8 @@ APK ini build debug untuk uji coba. Untuk rilis resmi perlu keystore sendiri.
 Logo dibuat dari `tools/brand.mjs` (simbol, wordmark, ikon). Simbolnya huruf A yang sekaligus jalan, puncaknya menjadi bintang penunjuk arah. Warna: hijau `#1c5743`, kuning `#e8b62c`, hitam `#17191b`, putih `#ecebe4`.
 
 `npm run brand` membuat ulang SVG, PNG, serta ikon dan splash Android.
+
+Sumber dan lisensi model serta suara ada di [assets/CREDITS.md](assets/CREDITS.md).
 
 ## Supabase
 

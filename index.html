@@ -16,6 +16,7 @@
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
         "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.80.0"
       }
     }
@@ -23,6 +24,9 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-gun" viewBox="0 0 24 24"><path d="M3 7h17v4h-8l-2 7H5l2-7H3z"/></symbol>
+    <symbol id="i-fire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M19 3v5h-5"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><circle cx="12" cy="6" r="3"/><path d="M12 9v7l-3 5M12 16l3 5M12 11l6-6M12 12l-5 3"/></symbol>
     <symbol id="i-horn" viewBox="0 0 24 24"><path d="M4 10v4h3l8 5V5l-8 5zM18 9c2 2 2 4 0 6"/></symbol>
     <symbol id="i-work" viewBox="0 0 24 24"><path d="M9 7V5h6v2M4 7h16v12H4zM4 12h16"/></symbol>
@@ -81,8 +85,10 @@
       <div class="identity plate">
         <strong><img src="./assets/brand/mark.svg" alt="ASTERRA"><span id="player-name">Player</span><time id="clock"></time></strong>
         <span id="money" class="money">Rp 0</span>
+        <span id="rank" class="rank"></span>
         <span id="online-count" class="online"></span>
         <div class="needs">
+          <span>Sehat</span><i id="bar-sehat" role="meter" aria-label="Kesehatan" aria-valuemin="0" aria-valuemax="100"></i>
           <span>Makan</span><i id="bar-lapar" role="meter" aria-label="Kenyang" aria-valuemin="0" aria-valuemax="100"></i>
           <span>Minum</span><i id="bar-haus" role="meter" aria-label="Tidak haus" aria-valuemin="0" aria-valuemax="100"></i>
         </div>
@@ -99,9 +105,11 @@
       </nav>
 
       <div id="job-menu" class="sheet hidden">
-        <h2>Pilih kerjaan</h2>
+        <h2>Kerja lepas</h2>
         <button type="button" class="job-option" data-job="ojek"><strong>Ojek</strong><span>Jemput penumpang pakai motor. Mulai Rp 9.500.</span></button>
         <button type="button" class="job-option" data-job="kurir"><strong>Kurir paket</strong><span>Antar paket, bebas jalan kaki atau berkendara. Mulai Rp 6.500.</span></button>
+        <h2 class="career-title">Karier</h2>
+        <div id="career-box"></div>
       </div>
       <div id="look-menu" class="sheet hidden"><h2>Penampilan</h2></div>
       <div id="main-menu" class="sheet hidden">
@@ -115,12 +123,15 @@
           <dt class="desktop">Chat</dt><dd class="desktop">T</dd>
           <dt class="desktop">Jajan</dt><dd class="desktop">E di warung</dd>
           <dt class="desktop">Klakson, peta</dt><dd class="desktop">H, M</dd>
+          <dt class="desktop">Senjata</dt><dd class="desktop">Q ganti, J tembak, R isi</dd>
+          <dt class="desktop">Borgol</dt><dd class="desktop">G</dd>
           <dt>Aksi roleplay</dt><dd>/me, /do di chat</dd>
         </dl>
         <div class="grid2 settings">
           <button id="sound-btn" type="button" class="secondary">Suara: nyala</button>
           <button id="gfx-btn" type="button" class="secondary">Grafik: Otomatis</button>
         </div>
+        <button id="cine-btn" type="button" class="secondary">Adegan sinematik: nyala</button>
         <button id="logout-btn" type="button" class="secondary">Keluar akun</button>
         <footer class="community"><img src="./assets/brand/mark.svg" alt="">ASTERRA ROLEPLAY COMMUNITY</footer>
       </div>
@@ -134,6 +145,15 @@
         </div>
       </div>
       <span id="way-label" class="way-label"></span>
+      <div id="toast" class="toast plate hidden" role="status"></div>
+      <div id="crosshair" class="crosshair hidden" aria-hidden="true"></div>
+      <button id="arrest-btn" type="button" class="shop-btn hidden">Borgol pelaku</button>
+      <div class="gun-buttons">
+        <span id="ammo" class="ammo plate hidden" role="status"></span>
+        <button id="btn-weapon" type="button" class="hidden"><svg><use href="#i-gun"/></svg><span>Senjata</span></button>
+        <button id="btn-reload" type="button" class="hidden"><svg><use href="#i-reload"/></svg><span>Isi</span></button>
+        <button id="btn-fire" type="button" class="hidden"><svg><use href="#i-fire"/></svg><span>Tembak</span></button>
+      </div>
 
       <button id="shop-btn" type="button" class="shop-btn hidden">Jajan di warung</button>
       <div id="shop-menu" class="sheet hidden"><h2>Warung ASTERRA</h2><p id="shop-note" class="shop-note" role="status"></p></div>
@@ -154,6 +174,8 @@
         <button id="btn-jump" type="button"><svg><use href="#i-jump"/></svg><span>Lompat</span></button>
       </div>
     </section>
+
+    <button id="cine" type="button" class="cine hidden"><span>Ketuk untuk lewati</span></button>
 
     <div id="map-view" class="map-view hidden" role="dialog" aria-label="Peta kota">
       <canvas id="big-map"></canvas>
