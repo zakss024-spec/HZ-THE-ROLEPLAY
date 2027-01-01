@@ -41,7 +41,16 @@ export function mergeLocal(group) {
   }
 }
 
-// Gabungkan seluruh kota per petak 48 m. Warna pindah ke titik sudut, pengulangan tekstur ke UV.
+// UV sudah dihitung ke titik sudut, jadi teksturnya tidak digeser lagi.
+function plain(texture) {
+  const t = texture.clone();
+  t.repeat.set(1, 1);
+  t.offset.set(0, 0);
+  t.rotation = 0;
+  return t;
+}
+
+// Gabungkan seluruh kota per petak 64 m. Warna pindah ke titik sudut, pengulangan tekstur ke UV.
 export function mergeCity(root) {
   root.updateMatrixWorld(true);
   const groups = new Map(), old = [], windows = [];
@@ -55,15 +64,15 @@ export function mergeCity(root) {
     for (const { start, count, materialIndex } of ranges) {
       const material = list[materialIndex];
       const g = new THREE.BufferGeometry();
-      for (const name of ['position', 'normal', 'uv']) {
-        const a = whole.attributes[name];
-        g.setAttribute(name, new THREE.BufferAttribute(a.array.slice(start * a.itemSize, (start + count) * a.itemSize), a.itemSize));
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+        const a = whole.attributes[name], array = new Float32Array(count * size);
+        for (let v = 0; v < count; v++) for (let k = 0; k < size; k++) array[v * size + k] = a.getComponent(start + v, k);
+        g.setAttribute(name, new THREE.BufferAttribute(array, size));
       }
       g.applyMatrix4(m.matrixWorld);
-      const repeat = material.map?.repeat;
-      if (repeat) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * repeat.x, uv.getY(i) * repeat.y); }
+      if (material.map) { material.map.updateMatrix(); g.attributes.uv.applyMatrix3(material.map.matrix); }
       paint(g, material.color);
-      const key = [Math.round(at.x / 48), Math.round(at.z / 48), material.map?.source.uuid, Boolean(material.emissiveMap),
+      const key = [Math.round(at.x / 64), Math.round(at.z / 64), material.map?.source.uuid, Boolean(material.emissiveMap),
         material.transparent, material.opacity, material.roughness, material.metalness, material.emissive.getHex(), m.castShadow, m.receiveShadow].join('|');
       if (!groups.has(key)) groups.set(key, { material, cast: m.castShadow, receive: m.receiveShadow, parts: [] });
       groups.get(key).parts.push(g);
@@ -78,10 +87,9 @@ export function mergeCity(root) {
       const next = material.clone();
       next.color.set(0xffffff);
       next.vertexColors = true;
-      if (next.map) { next.map = next.map.clone(); next.map.repeat.set(1, 1); }
-      if (next.emissiveMap) {                  // satu gambar lampu memuat 4x4 jendela
-        next.emissiveMap = next.emissiveMap.clone();
-        next.emissiveMap.repeat.set(0.25, 0.25);
+      if (next.map) next.map = plain(next.map);
+      if (next.emissiveMap) {
+        next.emissiveMap = plain(next.emissiveMap);
         windows.push(next);
       }
       shared.set(key, next);

@@ -1,10 +1,10 @@
 // Kejahatan NPC: penjahat beraksi, warga melapor, polisi datang. Berlangsung lokal di tiap HP.
 import * as THREE from 'three';
-import { createCharacter, animateCharacter, createCar, createBubble, animateVehicle } from './models.js';
+import { createCar, createBubble, animateVehicle } from './models.js';
+import { createCharacter, animateCharacter } from './people.js';
 import { createOfficer, makeGun } from './armory.js';
-import { collide, places } from './world.js';
+import { collide, places, ROADS } from './world.js';
 
-const ROADS = [-64, -32, 0, 32, 64];
 const rand = (list) => list[Math.floor(Math.random() * list.length)];
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const KINDS = {
@@ -53,7 +53,7 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
   // Titik di trotoar, tidak terlalu dekat dan tidak terlalu jauh dari pemain.
   function spot(player) {
     for (let i = 0; i < 80; i++) {
-      const road = rand(ROADS), z = Math.round((Math.random() - 0.5) * 150), side = Math.random() > 0.5 ? 6 : -6;
+      const road = rand(ROADS.filter((r) => Math.abs(r - player.x) < 40)), z = Math.round(player.z + (Math.random() - 0.5) * 80), side = Math.random() > 0.5 ? 6 : -6;
       const x = road + side, d = Math.hypot(x - player.x, z - player.z);
       if (d > 16 && d < 40 && !collide({ x, z }, 0.6) && !collide({ x, z: z + 6 }, 0.6)) return { x, z, road };
     }
@@ -74,25 +74,23 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
     const count = type === 'geng' ? 3 : 1;
     s = { type, at, road: at.road, stage: 'approach', time: 0, officers: [], fire: 1, sirenAt: null, shot: null };
     s.crooks = Array.from({ length: count }, (_, i) => {
-      const c = person({ pants: 1, hair: 4 }, { top: rand([0x23252a, 0x3a1f1f, 0x1f2a3a]), pants: 0x1c1d20, cap: 0x121214, mask: true }, at.x + i * 1.6, at.z + 9 + i);
+      const c = person({}, { model: rand(['m_punk', 'm_hoodie', 'f_punk']), shirt: rand([0x1b1c20, 0x3a1f1f, 0x1f2a3a]), pants: 0x1c1d20 }, at.x + i * 1.6, at.z + 9 + i);
       const crook = { c, hp: 100, state: 'free', gun: null };
       crook.target = { pos: new THREE.Vector3(), radius: 0.5, hit: (damage) => wound(crook, damage) };
       return crook;
     });
     if (type !== 'geng') {
-      s.victim = person({ shirt: Math.floor(Math.random() * 6), hair: 2 }, null, at.x, at.z);
-      s.witness = person({ shirt: Math.floor(Math.random() * 6), pants: 3 }, null, at.x + (at.x > at.road ? 1.5 : -1.5), at.z - 7);
+      s.victim = person({ model: Math.floor(Math.random() * 14) }, null, at.x, at.z);
+      s.witness = person({ model: Math.floor(Math.random() * 14) }, null, at.x + (at.x > at.road ? 1.5 : -1.5), at.z - 7);
     }
   }
 
   function arm(crook) {
     if (crook.gun) return;
     crook.gun = makeGun(s.type === 'geng' ? 'smg' : 'pistol');
-    if (!crook.gun) return;
-    crook.gun.position.set(0, -0.34, 0);
-    crook.c.elbows[0].add(crook.gun);
+    crook.c.hold(crook.gun);
   }
-  function aimPose(c, lift = -Math.PI / 2) { c.arms[0].rotation.set(lift, 0, 0.15); c.elbows[0].rotation.set(0, 0, 0); }
+  function aimPose(c) { c.pose = 'aim'; c.aimPitch = 0; }
 
   function wound(crook, damage) {
     if (crook.state !== 'free') return;
@@ -104,7 +102,8 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
     crook.state = 'down';
     crook.byPlayer = byPlayer;
     crook.c.emote = 'duduk';
-    crook.gun?.removeFromParent();
+    crook.c.hold(null);
+    crook.c.pose = null;
     crook.gun = null;
     combat.targets.delete(crook.target);
     say(crook.c, 'Ampun! Saya menyerah!');
@@ -119,7 +118,7 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
   }
 
   function sendPolice() {
-    const car = createCar(0x6d5a3c);
+    const car = createCar('police');
     const bar = new THREE.Group();
     const lamps = [0xff2a2a, 0x2a62ff].map((color, i) => {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.28), new THREE.MeshBasicMaterial({ color }));
@@ -127,7 +126,7 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
       bar.add(lamp);
       return lamp;
     });
-    bar.position.set(0, 1.68, -0.2);
+    bar.position.set(0, 2.12, -0.2);
     car.add(bar);
     const dir = s.at.z > 20 ? -1 : 1;
     s.car = { mesh: car, lamps, dir, stopZ: s.at.z - dir * 9, x: s.road + (s.at.x > s.road ? 1.7 : -1.7), speed: 17 };
@@ -197,8 +196,8 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
     if (s.stage === 'crime') {
       for (const k of free) {
         combat.targets.add(k.target);
-        animateCharacter(k.c, 0, false, dt);
         if (s.type !== 'copet') { arm(k); aimPose(k.c); }
+        animateCharacter(k.c, 0, false, dt);
       }
       if (s.victim) {
         s.victim.emote = s.type === 'copet' ? null : 'angkat';
@@ -217,7 +216,7 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
     if (s.witness) {
       moveTo(s.witness, s.witness.group.position.x, s.witness.group.position.z, 0, dt);
       face(s.witness.group, robber.x, robber.z);
-      if (s.reported && !s.car) { s.witness.arms[0].rotation.x = -0.5; s.witness.elbows[0].rotation.x = -2.2; }
+      s.witness.pose = s.reported && !s.car ? 'phone' : null;
     }
     if (s.victim && s.stage !== 'crime') { s.victim.emote = null; animateCharacter(s.victim, 0, false, dt); }
 
@@ -281,8 +280,8 @@ export function createCrime({ scene, effects, combat, soundAt, onEvent }) {
     if (s.stage === 'confront') {
       s.officers.forEach((o, i) => officerTo(o, robber.x + (i - 0.5) * 2.4, robber.z, 5.2, dt, 6));
       for (const k of free) {
-        animateCharacter(k.c, 0, false, dt);
         if (s.type !== 'copet') { arm(k); aimPose(k.c); }
+        animateCharacter(k.c, 0, false, dt);
         if (s.officers[0]) face(k.c.group, s.officers[0].group.position.x, s.officers[0].group.position.z);
       }
       if (!free.length) { s.stage = 'cuff'; s.time = 0; }

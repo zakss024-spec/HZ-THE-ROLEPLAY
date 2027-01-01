@@ -6,13 +6,13 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 
 ## Fitur saat ini
 
-- Kota blok dengan jalan, gedung, taman, dan warna kalem.
+- Kota luas (10 × 10 blok) berwarna kalem: pusat pertokoan, perumahan, sawah, Kantor Polisi, Rumah Sakit, Pasar Rakyat, Masjid Raya, Markas TNI, dan alun-alun.
+- 14 pilihan karakter pria dan wanita, warna baju, celana, dan rambut bisa diganti.
 - Tekstur buatan sendiri (aspal, trotoar, rumput, dinding, kain) dan model membulat.
 - Karakter beranimasi: jalan, lari, lompat, tidak tembus gedung.
 - Kamera third-person yang bisa diputar dan di-zoom.
 - Mobil yang bisa dinaiki dan dikendarai.
 - Motor, warung, dan pos ronda.
-- Pilih warna baju, celana, dan rambut (tersimpan di akun).
 - Kerja ojek dan kurir; upah dihitung dan disimpan di server (tabel `hz_players`).
 - Peta kecil; ketuk untuk peta penuh dan pasang penanda tujuan.
 - Efek suara asli (langkah, mesin, klakson, suasana), bisa dimatikan di Menu.
@@ -24,7 +24,7 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 - Lapar dan haus; jajan di warung pakai uang hasil kerja.
 - Perintah roleplay `/me` dan `/do`, dengan balon ucapan di atas kepala.
 - Pemain lain terlihat bergerak (Supabase Realtime broadcast).
-- Registrasi, login, dan global chat.
+- Daftar dan masuk pakai username dan password (tanpa email), serta global chat. Akun lama tetap bisa masuk dengan emailnya. Password akun username tidak bisa dipulihkan.
 - Karier berjenjang polisi, tentara, dan medis: latihan dulu, naik pangkat lewat tugas; XP dan gaji dihitung server (tabel `hz_careers`).
 - Senjata 3D (pistol, SMG, senapan serbu, shotgun) dengan rekaman suara asli, hanya untuk yang sedang dinas atau latihan.
 - Penjahat NPC (copet, perampok, geng) dengan warga yang melapor, mobil polisi bersirene, baku tembak, borgol, dan adegan sinematik. Kejadian ini berjalan di tiap perangkat (belum sama antar pemain).
@@ -50,6 +50,10 @@ ASTERRA ROLEPLAY (ARP) adalah game roleplay kota 3D untuk **ASTERRA ROLEPLAY COM
 ## Menjalankan project
 
 Versi web memakai ES modules dan CDN, jadi bisa dibuka langsung lewat GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/(root)`).
+
+## Pendaftaran
+
+Pendaftaran lewat Edge Function `daftar` (`supabase/functions/daftar`), dibatasi 5 akun per alamat internet per jam. Kunci admin hanya ada di server Supabase.
 
 ## APK Android
 

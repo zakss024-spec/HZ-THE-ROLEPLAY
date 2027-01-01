@@ -1,13 +1,14 @@
 // Kerja ojek dan kurir. Upah dihitung serta disimpan di server (Supabase).
 import * as THREE from 'three';
-import { createCharacter, poseRiding } from './models.js';
+import { createCharacter, poseRiding, animateCharacter } from './people.js';
+import { ROADS } from './world.js';
 
 const rupiah = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
 
 // Titik jemput/antar ada di tengah ruas jalan, jadi selalu bisa dijangkau.
 const SPOTS = [];
-for (const road of [-64, -32, 0, 32, 64]) {
-  for (const t of [-80, -48, -16, 16, 48, 80]) SPOTS.push([road + 2.4, t], [t, road + 2.4]);
+for (const road of ROADS) {
+  for (const t of [-144, -112, -80, -48, -16, 16, 48, 80, 112, 144]) SPOTS.push([road + 2.4, t], [t, road + 2.4]);
 }
 
 function beacon(color) {
@@ -65,8 +66,9 @@ export function createJobs({ supabase, game, ui, onSound }) {
 
   function makeCargo() {
     if (job.kind === 'ojek') {
-      const passenger = createCharacter({ shirt: 4, pants: 2, hair: 4 });
+      const passenger = createCharacter({ model: Math.floor(Math.random() * 14) });
       poseRiding(passenger);
+      animateCharacter(passenger, 0, false, 0.016);
       passenger.group.position.set(0, -0.02, -0.66);
       return passenger.group;
     }

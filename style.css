@@ -51,7 +51,8 @@ input:focus{border-color:var(--yellow)}
 .hud{position:absolute;inset:max(12px,env(safe-area-inset-top)) var(--edge) max(14px,env(safe-area-inset-bottom));z-index:1;pointer-events:none}
 .hud button,.sheet,.stick{pointer-events:auto}
 .plate,.toolbar button,.sheet,.chat-panel{background:var(--plate);border:1px solid var(--line)}
-.identity{position:absolute;left:0;top:0;border-radius:10px;padding:8px 14px 9px;display:grid;min-width:150px;max-width:190px}
+.hud{--map:148px}
+.identity{position:absolute;left:calc(var(--map) + 10px);top:0;border-radius:10px;padding:8px 14px 9px;display:grid;min-width:150px;max-width:190px}
 .identity strong{display:flex;align-items:center;gap:7px;font-weight:600;white-space:nowrap;min-width:0}
 .identity strong img{width:18px;height:18px;flex:none}
 .identity strong span{overflow:hidden;text-overflow:ellipsis}
@@ -67,7 +68,7 @@ input:focus{border-color:var(--yellow)}
 .payout{position:absolute;left:calc(100% + 10px);top:14px;white-space:nowrap;font:700 20px var(--head);color:var(--yellow);text-shadow:0 1px 3px #000;opacity:0}
 .payout.show{animation:pay 2.6s ease-out}
 @keyframes pay{0%{opacity:0;transform:translateY(10px)}12%,75%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
-.minimap{position:absolute;left:0;top:124px;width:148px;height:148px;border-radius:12px;border:2px solid var(--paint);background:#59604f}
+.minimap{position:absolute;left:0;top:0;width:var(--map);height:var(--map);border-radius:12px;border:2px solid var(--paint);background:#59604f}
 .toolbar{position:absolute;right:0;top:0;display:flex;gap:6px}
 .toolbar button{position:relative;width:56px;height:52px;border-radius:10px;display:grid;place-items:center;align-content:center;gap:1px;font-size:11px;transition:background .15s}
 .toolbar button:hover{background:var(--plate-2)}
@@ -98,10 +99,16 @@ input:focus{border-color:var(--yellow)}
 .job-sign button{font:500 13px var(--body);background:var(--plate);border-radius:6px;padding:6px 10px}
 
 .minimap{pointer-events:auto;cursor:pointer}
-.way-label{position:absolute;left:0;top:276px;font:700 14px var(--head);color:#9ed0ff;text-shadow:0 1px 3px #000}
+.way-label{position:absolute;left:0;top:calc(var(--map) + 4px);font:700 14px var(--head);color:#9ed0ff;text-shadow:0 1px 3px #000}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid2 .secondary{padding:10px 6px;font-size:14px}
 .settings{margin-bottom:8px}
+.auth-hint{margin:8px 0 0;font-size:12px;color:#c3d5cc}
+.swatch-row button{vertical-align:top;font-size:11px}
+.model-row{display:flex;flex-wrap:wrap;gap:6px}
+.model-row>span{width:100%;margin:0}
+.model-row button{width:auto;height:auto;margin:0;padding:7px 10px;border-radius:8px;background:var(--plate-2);font-size:13px}
+.model-row button.on{background:var(--paint);color:var(--plate);box-shadow:none}
 .map-view{position:absolute;inset:0;z-index:4;display:flex;gap:16px;align-items:center;justify-content:center;background:rgba(23,25,27,.92);padding:12px}
 .map-view canvas{width:min(calc(100dvh - 24px),calc(100vw - 230px));aspect-ratio:1;border:2px solid var(--paint);border-radius:12px;touch-action:none}
 .map-side{width:180px;display:grid;gap:10px}
@@ -109,13 +116,16 @@ input:focus{border-color:var(--yellow)}
 
 /* Kontrol sentuh */
 .stick,.touch-buttons{display:none;position:absolute;bottom:0;touch-action:none}
-.stick{left:0;width:124px;height:124px;border-radius:50%;background:rgba(23,25,27,.45);border:2px solid rgba(236,235,228,.35);place-items:center}
-.stick span{width:52px;height:52px;border-radius:50%;background:var(--paint);opacity:.85;pointer-events:none}
-.touch-buttons{right:0;gap:8px;align-items:flex-end}
-.touch-buttons button{width:60px;height:60px;border-radius:50%;background:rgba(23,25,27,.8);border:2px solid rgba(236,235,228,.35);display:grid;place-items:center;align-content:center;font-size:10px}
-.touch-buttons button:active{transform:scale(.93)}
+.stick{left:0;width:132px;height:132px;border-radius:50%;background:rgba(23,25,27,.45);border:2px solid rgba(236,235,228,.35);place-items:center}
+.stick span{width:56px;height:56px;border-radius:50%;background:var(--paint);opacity:.85;pointer-events:none}
+.touch-buttons{right:0;width:0;height:0}
+.touch-buttons button,.gun-buttons button{position:absolute;width:60px;height:60px;border-radius:50%;background:rgba(23,25,27,.72);border:2px solid rgba(236,235,228,.35);place-items:center;align-content:center;font-size:10px;touch-action:none;pointer-events:auto}
+.touch-buttons button{display:grid}
+.touch-buttons button:active,.gun-buttons button:active{transform:scale(.93)}
 .touch-buttons button.on{background:var(--yellow);border-color:var(--yellow);color:var(--plate)}
-.touch-buttons #btn-jump{width:72px;height:72px}
+.touch-buttons #btn-jump{width:80px;height:80px;right:0;bottom:0}
+.touch-buttons #btn-run,.touch-buttons #btn-horn{right:94px;bottom:2px}
+.touch-buttons #btn-car{right:82px;bottom:76px}
 
 /* Karier, senjata, dan adegan */
 .career-title{margin:16px 0 8px}
@@ -131,11 +141,12 @@ input:focus{border-color:var(--yellow)}
 .toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:2;max-width:min(440px,86vw);width:max-content;text-align:center;border-radius:10px;padding:9px 16px;font:600 16px var(--head)}
 .crosshair{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 3px #000}
 .crosshair::after{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--yellow)}
-.gun-buttons{position:absolute;right:0;bottom:84px;display:flex;gap:8px;align-items:flex-end}
-.gun-buttons button{width:56px;height:56px;border-radius:50%;background:rgba(23,25,27,.8);border:2px solid rgba(236,235,228,.35);display:none;place-items:center;align-content:center;font-size:10px;pointer-events:auto;touch-action:none}
-.gun-buttons #btn-fire{width:74px;height:74px;border-color:#e0705c}
-.gun-buttons button:active{transform:scale(.93)}
-.ammo{align-self:center;border-radius:8px;padding:5px 10px;font:700 17px var(--head);white-space:nowrap}
+.gun-buttons{position:absolute;right:0;bottom:0;width:0;height:0}
+.gun-buttons button{display:none}
+.gun-buttons #btn-fire{width:76px;height:76px;right:2px;bottom:96px;border-color:#e0705c}
+.gun-buttons #btn-weapon{right:88px;bottom:146px}
+.gun-buttons #btn-reload{right:10px;bottom:184px}
+.ammo{position:absolute;right:158px;bottom:162px;border-radius:8px;padding:5px 10px;font:700 17px var(--head);white-space:nowrap}
 .cine{position:absolute;inset:0;z-index:5;display:flex;align-items:flex-end;justify-content:center;border:0;background:linear-gradient(#000 0 11%,transparent 0 89%,#000 0)}
 .cine span{font-size:12px;color:#bbb;padding-bottom:3.5vh}
 body.cinema .hud,body.cinema .chat-panel{visibility:hidden}
@@ -158,7 +169,7 @@ body.cinema .hud,body.cinema .chat-panel{visibility:hidden}
 .chat-form button{flex:none;width:44px;border-radius:8px;background:var(--yellow);color:var(--plate);display:grid;place-items:center}
 
 @media(pointer:coarse){
-  .stick{display:grid}.touch-buttons{display:flex}
+  .stick{display:grid}.touch-buttons{display:block}
   .gun-buttons button{display:grid}
   .keys .desktop{display:none}.keys .mobile{display:block}
   .speed{right:auto;left:50%;transform:translateX(-50%);bottom:136px}
@@ -168,12 +179,18 @@ body.cinema .hud,body.cinema .chat-panel{visibility:hidden}
   .job-sign:not(.hidden)~.stick{display:grid}
   .speed:not(.hidden){bottom:194px}
 }
+@media(pointer:coarse) and (orientation:landscape){
+  .action-hint{bottom:64px}
+  .shop-btn{bottom:110px}
+  .job-sign{bottom:0}
+  .speed:not(.hidden){bottom:58px}
+}
 @media(max-width:700px) and (orientation:portrait){
   .auth-panel{padding:14px;justify-content:center;align-items:flex-end}
   .sign{margin:auto 0 0;width:100%}
-  .toolbar{top:92px;flex-direction:column}
-  .minimap{width:112px;height:112px}
-  .way-label{top:240px}
+  .hud{--map:108px}
+  .toolbar{top:124px;flex-direction:column}
+  .identity{max-width:190px}
   .map-view{flex-direction:column}
   .map-view canvas{width:calc(100vw - 24px)}
   .map-side{width:100%}
@@ -183,8 +200,7 @@ body.cinema .hud,body.cinema .chat-panel{visibility:hidden}
   .job-sign{font-size:16px}
 }
 @media(max-height:500px){
-  .minimap{left:200px;top:0;width:104px;height:104px}
-  .way-label{left:200px;top:108px}
+  .hud{--map:112px}
   .identity{min-width:130px}
   .payout{left:0;top:100%}
   .sheet{max-height:calc(100dvh - 90px)}
@@ -210,6 +226,7 @@ body.cinema .hud,body.cinema .chat-panel{visibility:hidden}
   .sign{width:min(100%,640px);margin:auto;padding:16px 22px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto;column-gap:24px;align-content:center}
   .sign .brand{grid-column:1;grid-row:1;align-self:end}
   .sign .lead{grid-column:1;grid-row:2;margin-bottom:0}
+  .sign .auth-hint{display:none}
   .sign .tabs{grid-column:2;grid-row:1;margin-bottom:10px;align-self:end}
   .sign form{grid-column:2;grid-row:2 / span 2}
   .sign .notice{grid-column:1;grid-row:3}
@@ -218,5 +235,9 @@ body.cinema .hud,body.cinema .chat-panel{visibility:hidden}
   .sign .tabs button{padding:5px 14px}
   .sign .primary{padding:8px}
   .sign .password button{top:4px;bottom:2px}
+}
+/* HP mendatar: speedometer di samping joystick, tidak menutupi kendaraan */
+@media(pointer:coarse) and (orientation:landscape){
+  .speed,.speed:not(.hidden){left:146px;right:auto;transform:none;bottom:56px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}

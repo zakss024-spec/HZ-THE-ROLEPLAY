@@ -13,18 +13,16 @@ export function createCombat({ effects, onSound }) {
   const muzzle = new THREE.Vector3(), point = new THREE.Vector3(), dir = new THREE.Vector3(), to = new THREE.Vector3();
 
   function equip(next) {
-    gun?.removeFromParent();
+    holder?.hold(null);
     gun = null; holder = null; id = next; reloading = 0; aim = 0;
     if (id) ammo[id] ??= WEAPONS[id].mag;
   }
   function attach(character) {
-    if (!id || (gun && holder === character)) return;
-    gun?.removeFromParent();
+    if (!id || (gun && holder === character && character.gun === gun)) return;
+    holder?.hold(null);
     gun = makeGun(id);
-    if (!gun) return;
     holder = character;
-    gun.position.set(0, -0.34, 0);
-    character.elbows[0].add(gun);
+    character.hold(gun);
   }
   const clear = (from, end) => {
     for (let t = 0.1; t < 0.95; t += 0.05) {
@@ -76,7 +74,12 @@ export function createCombat({ effects, onSound }) {
       aim = Math.max(0, aim - dt);
       kick *= Math.exp(-14 * dt);
       if (reloading > 0 && (reloading -= dt) <= 0) ammo[id] = WEAPONS[id].mag;
-      if (!id || !usable) { pulled = false; if (gun) gun.visible = false; return null; }
+      if (!id || !usable) {
+        pulled = false;
+        if (gun) gun.visible = false;
+        if (character.pose === 'aim') character.pose = null;
+        return null;
+      }
       attach(character);
       if (!gun) return null;
       gun.visible = true;
@@ -89,14 +92,9 @@ export function createCombat({ effects, onSound }) {
       if (target) point.copy(target.pos);
       else point.set(muzzle.x - Math.sin(yaw) * 18, muzzle.y + (0.28 - pitch) * 6, muzzle.z - Math.cos(yaw) * 18);
 
-      if (aim > 0) {
-        const lift = -Math.PI / 2 - Math.atan2(point.y - muzzle.y, Math.hypot(point.x - muzzle.x, point.z - muzzle.z)) - kick;
-        character.arms[0].rotation.set(lift, 0, 0.2);
-        character.elbows[0].rotation.set(0, 0, 0);
-        character.arms[1].rotation.set(lift + 0.2, 0, w.two ? -0.62 : -0.5);
-        character.elbows[1].rotation.set(-0.25, 0, 0);
-        character.body.rotation.y = 0;
-      }
+      character.pose = aim > 0 ? 'aim' : null;
+      character.twoHands = w.two;
+      character.aimPitch = Math.atan2(point.y - muzzle.y, Math.hypot(point.x - muzzle.x, point.z - muzzle.z)) + kick;
 
       if ((pulled || (held && w.auto)) && wait <= 0 && reloading <= 0) {
         if (ammo[id] <= 0) { reload(); }

@@ -1,11 +1,15 @@
 // Warga dan lalu lintas. Hanya hiasan lokal: tidak dikirim lewat jaringan.
-import { createCharacter, animateCharacter, createCar, animateVehicle } from './models.js';
+import { createCar, animateVehicle } from './models.js';
+import { createCharacter, animateCharacter } from './people.js';
 
-const LANE = 1.7, END = 96;
+const LANE = 1.7, END = 168;
 // [sumbu, posisi jalan, arah, titik awal]. Beberapa lewat di depan titik muncul pemain.
-const ROUTES = [['z', 0, 1, -55], ['z', 0, -1, 45], ['x', 0, 1, -35], ['x', 0, -1, 60], ['z', 32, 1, -10], ['z', -32, -1, 30], ['x', 32, 1, 15], ['x', -32, -1, -5]];
-const PAINT = [0x4b5a66, 0x7d6b52, 0x5f6f5a, 0x8b8d8a, 0x6d4650, 0x3f4a5c, 0x84704a, 0x56606b];
-const BLOCKS = [[-16, 16], [16, -16], [-16, -16], [16, 16], [48, 16], [-48, -16], [16, 48], [-16, -48], [-16, 16], [16, -16], [-16, -16], [16, 16]];
+const ROUTES = [['z', 0, 1, -55], ['z', 0, -1, 45], ['x', 0, 1, -35], ['x', 0, -1, 60], ['z', 32, 1, -10], ['z', -32, -1, 30], ['x', 32, 1, 15], ['x', -32, -1, -5],
+  ['z', 64, -1, 90], ['z', -64, 1, -90], ['x', 64, -1, 100], ['x', -64, 1, -100], ['z', 96, 1, 20], ['z', -96, -1, -20], ['x', 96, 1, 40], ['x', -96, -1, -40], ['z', 128, -1, 60], ['x', -128, 1, -60]];
+const PAINT = [0, 4, 3, 5, 6, 1, 2, 7, 8, 0, 3, 5, 1, 6, 4, 7, 2, 8];
+const BLOCKS = [[-16, 16], [16, -16], [-16, -16], [16, 16], [48, 16], [-48, -16], [16, 48], [-16, -48], [-16, 16], [16, -16], [-16, -16], [16, 16],
+  [48, -48], [-48, 48], [-48, 48], [-48, 16], [48, 48], [-16, 48], [80, 16], [16, 80], [-80, -16], [-16, -80], [48, -16], [80, 80], [-80, 80], [80, -80],
+  [-80, -80], [112, 16], [16, 112], [-112, -16], [-16, -112], [48, 80]];
 const HALF = 10.5, LOOP = HALF * 8;
 
 // Titik pada keliling trotoar, plus arah hadapnya.
@@ -21,7 +25,7 @@ export function createNpcs(scene) {
     return { axis, road, dir, at, mesh, speed: 0, cruise: 6 + (i % 3), stuck: 0, pass: 0 };
   });
   const walkers = BLOCKS.map(([cx, cz], i) => {
-    const c = createCharacter({ shirt: (i + 1) % 6, pants: i % 5, hair: (i * 2) % 5 });
+    const c = createCharacter({ model: (i * 5 + 1) % 14, shirt: i % 3 ? -1 : i % 8 });
     c.group.traverse((o) => { o.castShadow = false; });
     scene.add(c.group);
     return { c, cx, cz, s: (i * 23) % LOOP, dir: i % 2 ? -1 : 1, pace: 1.1 + (i % 4) * 0.15, speed: 0 };

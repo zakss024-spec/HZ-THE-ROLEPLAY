@@ -2,7 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 import { createGame } from './game.js';
 import { createJobs } from './jobs.js';
 import { createMinimap } from './minimap.js';
-import { PALETTE, cleanLook } from './models.js';
+import { PALETTE, cleanLook, MODEL_NAMES } from './people.js';
+import { loadAssets } from './assets.js';
 import { createNeeds, MENU } from './needs.js';
 import { gameHour } from './daynight.js';
 import { places } from './world.js';
@@ -109,6 +110,14 @@ function updateCombat() {
 function arrest() {
   const suspect = career.duty === 'polisi' && game.crime.arrestable(game.info().pos);
   if (suspect) game.crime.arrest(suspect);
+}
+
+// Model 3D harus siap sebelum kota dibangun.
+try {
+  await loadAssets((done) => { $('boot-status').textContent = `Menyiapkan kota... ${Math.round(done * 100)}%`; });
+} catch (error) {
+  $('boot-status').textContent = 'Kota belum termuat. Cek internet, lalu buka ulang.';
+  throw error;
 }
 
 const game = createGame($('scene'), {
@@ -260,20 +269,35 @@ function applyLook(next) {
   game.setLook(look);
   for (const { part, index, button } of swatches) button.classList.toggle('on', look[part] === index);
 }
+// Pilih sosok (14 model), lalu warna kalau mau diganti dari warna aslinya.
+function saveLook(next) {
+  applyLook(next);
+  supabase.auth.updateUser({ data: { look } });   // tersimpan di akun
+}
+const modelRows = ['Karakter pria', 'Karakter wanita'].map((label) => {
+  const row = document.createElement('div');
+  row.className = 'swatch-row model-row';
+  row.append(Object.assign(document.createElement('span'), { textContent: label }));
+  lookMenu.append(row);
+  return row;
+});
+MODEL_NAMES.forEach((name, index) => {
+  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+  button.addEventListener('click', () => { saveLook({ model: index }); button.blur(); });
+  swatches.push({ part: 'model', index, button });
+  modelRows[index < 8 ? 0 : 1].append(button);
+});
 for (const [part, label] of [['shirt', 'Baju'], ['pants', 'Celana'], ['hair', 'Rambut']]) {
   const row = document.createElement('div');
   row.className = 'swatch-row';
   row.append(Object.assign(document.createElement('span'), { textContent: label }));
-  PALETTE[part].forEach((color, index) => {
+  [-1, ...PALETTE[part].keys()].forEach((index) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.style.background = '#' + color.toString(16).padStart(6, '0');
-    button.setAttribute('aria-label', `${label} ${index + 1}`);
-    button.addEventListener('click', () => {
-      applyLook({ ...look, [part]: index });
-      button.blur();
-      supabase.auth.updateUser({ data: { look } });   // tersimpan di akun
-    });
+    if (index < 0) button.textContent = 'Asli';
+    else button.style.background = '#' + PALETTE[part][index].toString(16).padStart(6, '0');
+    button.setAttribute('aria-label', index < 0 ? `${label} asli` : `${label} ${index + 1}`);
+    button.addEventListener('click', () => { saveLook({ ...look, [part]: index }); button.blur(); });
     swatches.push({ part, index, button });
     row.append(button);
   });
@@ -407,8 +431,9 @@ function setMode(next) {
   signup = next;
   $('tab-login').setAttribute('aria-selected', !signup);
   $('tab-signup').setAttribute('aria-selected', signup);
-  $('nickname-field').classList.toggle('hidden', !signup);
-  $('nickname').required = signup;
+  $('auth-hint').textContent = signup
+    ? 'Username 3 sampai 20 huruf, angka, atau _. Catat password kamu, tidak bisa dipulihkan.'
+    : 'Akun lama yang daftar pakai email: isi email itu di kolom username.';
   $('password').autocomplete = signup ? 'new-password' : 'current-password';
   $('auth-submit').textContent = signup ? 'Buat akun' : 'Masuk ke kota';
   authMessage.textContent = '';
@@ -422,28 +447,39 @@ $('show-password').addEventListener('click', (e) => {
   e.currentTarget.setAttribute('aria-pressed', show);
 });
 
+// Login pakai username. Di Supabase setiap akun tetap butuh email, jadi dibuatkan alamat dalam
+// yang tidak pernah dikirimi apa pun. Akun lama (email asli) tetap bisa masuk dengan emailnya.
+const toEmail = (name) => (name.includes('@') ? name : `${name.toLowerCase()}@pemain.asterra.invalid`);
 const explain = (error) => ({
-  'Invalid login credentials': 'Email atau password salah.',
+  'Invalid login credentials': 'Username atau password salah.',
   'Email not confirmed': 'Email belum dikonfirmasi. Cek kotak masuk kamu.',
-  'User already registered': 'Email ini sudah terdaftar. Pilih Masuk.',
 }[error.message] || `Gagal: ${error.message}`);
+
+async function register(username, password) {
+  const { error } = await supabase.functions.invoke('daftar', { body: { username, password } });
+  if (!error) return null;
+  const detail = await error.context?.json?.().catch(() => null);
+  return detail?.error || 'Gagal membuat akun. Cek internet lalu coba lagi.';
+}
 
 authForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const email = $('email').value.trim();
+  const username = $('username').value.trim();
   const password = $('password').value;
-  const nickname = $('nickname').value.trim().slice(0, 24);
-  if (signup && !nickname) { authMessage.textContent = 'Isi nama karakter dulu.'; return; }
+  if (signup && !/^[a-z0-9_]{3,20}$/i.test(username)) { authMessage.textContent = 'Username 3 sampai 20 huruf, angka, atau _ (tanpa spasi).'; return; }
   const button = $('auth-submit');
   button.disabled = true;
   authMessage.textContent = signup ? 'Membuat akun...' : 'Sedang masuk...';
-  const { data, error } = signup
-    ? await supabase.auth.signUp({ email, password, options: { data: { nickname } } })
-    : await supabase.auth.signInWithPassword({ email, password });
-  if (error) authMessage.textContent = explain(error);
-  else if (signup && !data.session) authMessage.textContent = 'Akun dibuat. Konfirmasi lewat email, lalu masuk.';
-  else authMessage.textContent = '';
-  button.disabled = false;
+  try {
+    const failed = signup ? await register(username, password) : null;
+    if (failed) authMessage.textContent = failed;
+    else {
+      const { error } = await supabase.auth.signInWithPassword({ email: toEmail(username), password });
+      authMessage.textContent = error ? explain(error) : '';
+    }
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $('logout-btn').addEventListener('click', async () => {

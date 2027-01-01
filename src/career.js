@@ -1,6 +1,6 @@
 // Karier berjenjang: latihan dulu, baru boleh dinas. XP dan gaji dihitung server (hz_career_task).
 import * as THREE from 'three';
-import { createCharacter, animateCharacter } from './models.js';
+import { createCharacter, animateCharacter } from './people.js';
 
 const rupiah = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
 export const CAREERS = {
@@ -27,8 +27,8 @@ export const CAREERS = {
 };
 const TRAINING = ['latihan', 'tembak'];
 const RUN = [[22, 10], [22, 22], [10, 22], [10, 10], [16, 16]];
-const PATROL = [[2.4, -16], [34.4, 16], [16, 34.4], [-29.6, 16], [-16, -29.6], [2.4, 48], [48, 2.4], [-48, 34.4]];
-const POSTS = [[2.4, 30], [30, 2.4], [-29.6, -16], [34.4, -30]];
+const PATROL = [[2.4, -16], [34.4, 16], [16, 34.4], [-29.6, 16], [-16, -29.6], [2.4, 48], [48, 2.4], [-48, 34.4], [66.4, -48], [-66.4, 48], [48, -66.4], [-48, 66.4]];
+const POSTS = [[80, 93.6], [93.6, 80], [66.4, 80], [80, 66.4]];      // sekeliling Markas TNI
 const TARGETS = [[8, 9], [12.5, 7], [23, 9], [24, 17], [8, 18]];
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -169,7 +169,7 @@ export function createCareer({ supabase, game, ui, onSound, onStart, onChange, o
     if (task === 'tolong') {
       const far = PATROL.filter(([x, z]) => Math.hypot(x - p.x, z - p.z) > 25);
       const [x, z] = pick(far);
-      const patient = createCharacter({ shirt: Math.floor(Math.random() * 6) });
+      const patient = createCharacter({ model: Math.floor(Math.random() * 14) });
       patient.group.position.set(x + 2.4, 0.16, z);
       patient.group.rotation.x = -Math.PI / 2;
       game.scene.add(patient.group);

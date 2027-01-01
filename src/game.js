@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCity, buildSky, collide } from './world.js';
-import { createCharacter, animateCharacter, createCar, createMotor, createNameTag, poseRiding, resetPose, cleanLook, animateVehicle, createBubble, UNIFORMS } from './models.js';
+import { createCar, createMotor, createNameTag, animateVehicle, createBubble } from './models.js';
+import { createCharacter, animateCharacter, poseRiding, resetPose, cleanLook, UNIFORMS } from './people.js';
 import { createNpcs } from './npc.js';
 import { createDayNight } from './daynight.js';
 import { createQuality } from './quality.js';
@@ -68,7 +69,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     onHealth?.(health, false, true);
   });
   function dress() {
-    const fresh = createCharacter(look_, UNIFORMS[uniform]);
+    const fresh = createCharacter(look_, uniform);
     fresh.group.position.copy(me.group.position);
     fresh.group.rotation.y = me.group.rotation.y;
     scene.remove(me.group);
@@ -186,7 +187,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     }
     if (high && p.y === 0) onSound?.('mendarat');
     if (amount > 0.1) me.emote = null;
-    animateCharacter(me, walkSpeed, p.y > 0, dt, turned);
+    animateCharacter(me, walkSpeed, p.y > 0, dt);
     if (me.stepped) onSound?.('langkah', walkSpeed > 4 ? 1 : 0.55);
   }
 
@@ -252,7 +253,10 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     ix = THREE.MathUtils.clamp(ix, -1, 1);
     iz = THREE.MathUtils.clamp(iz, -1, 1);
     if (consume('KeyF') && active) toggleCar();
-    if (driving) drive(ix, iz, dt); else walk(ix, iz, dt);
+    if (driving) {
+      drive(ix, iz, dt);
+      if (driving.kind === 'motor') animateCharacter(me, 0, false, dt);
+    } else walk(ix, iz, dt);
     hornWait -= dt;
     if (consume('KeyH') && active && driving && hornWait <= 0) {
       hornWait = 0.6;
@@ -295,7 +299,8 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
     let k = 1;
     for (let t = 0.15; t <= 1; t += 0.05) {
       const probe = { x: follow.x + Math.sin(yaw) * Math.cos(camPitch) * d * t, z: follow.z + Math.cos(yaw) * Math.cos(camPitch) * d * t };
-      if (collide(probe, 0.3, true)) { k = Math.max(0.15, t - 0.05); break; }
+      // jauh dari pemain jaraknya dilebarkan, supaya kamera tidak terjepit di gang sempit
+      if (collide(probe, t > 0.4 ? 1.15 : 0.3, true)) { k = Math.max(0.15, t - 0.05); break; }
     }
     zoom += (k - zoom) * (1 - Math.exp(-(k < zoom ? 22 : 4) * dt));
     camera.position.set(
@@ -330,7 +335,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       const at = id === selfId ? me.group.position : [...remotes.values()].find((r) => r.uid === id)?.root.position;
       b.left -= dt;
       if (!at || b.left <= 0) { dropBubble(id); continue; }
-      b.sprite.position.set(at.x, at.y + 2.85, at.z);
+      b.sprite.position.set(at.x, at.y + 2.75, at.z);
     }
     sun.position.set(focus.x - 26, 30, focus.z + 18);
     sun.target.position.copy(focus);
@@ -346,11 +351,9 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       const rate = step / Math.max(dt, 0.001);
       if (r.ride) animateVehicle(r.ride, moved, THREE.MathUtils.clamp(-rate / 1.8, -1, 1), 0, dt);
       if (r.kind === 'motor') r.character.group.rotation.z = r.ride.rotation.z;
-      if (!r.kind) animateCharacter(r.character, Math.min(moved, 8), r.root.position.y > 0.1, dt, rate);
-      if (r.gun) {
-        r.gun.visible = !r.kind;
-        if (r.aiming && !r.kind) { r.character.arms[0].rotation.set(-Math.PI / 2, 0, 0.2); r.character.elbows[0].rotation.set(0, 0, 0); }
-      }
+      if (r.gun) r.gun.visible = !r.kind;
+      if (!r.kind) r.character.pose = r.aiming && r.gun ? 'aim' : null;
+      if (r.kind !== 'car') animateCharacter(r.character, r.kind ? 0 : Math.min(moved, 8), !r.kind && r.root.position.y > 0.1, dt);
     }
     const siren = crime.siren;
     onFrame?.(dt, { siren: siren && active ? Math.max(0, 1 - siren.distanceTo(me.group.position) / 90) : 0, kind: active ? driving?.kind || null : null, speed: driving ? Math.abs(driving.speed) : 0, traffic: active ? Math.max(0, traffic) : 0 });
@@ -422,7 +425,7 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       if (r && r.lookKey !== lookKey) { this.removeRemote(id); r = null; }
       if (!r) {
         const root = new THREE.Group();
-        const character = createCharacter(look, UNIFORMS[outfit]);
+        const character = createCharacter(look, outfit);
         root.add(character.group, createNameTag(name));
         root.position.set(s.x, s.y, s.z);
         root.rotation.y = s.h;
@@ -451,10 +454,9 @@ export function createGame(host, { isActive, onChatKey, onHint, onFrame, onSpeed
       r.heading = s.h;
       const gunId = ['pistol', 'smg', 'rifle', 'shotgun'].includes(s.w) ? s.w : null;
       if (gunId !== (r.gunId || null)) {
-        r.gun?.removeFromParent();
         r.gun = gunId ? makeGun(gunId) : null;
-        r.gunId = r.gun ? gunId : null;
-        if (r.gun) { r.gun.position.set(0, -0.34, 0); r.character.elbows[0].add(r.gun); }
+        r.character.hold(r.gun);
+        r.gunId = gunId;
       }
       r.aiming = s.a === true;
       if (gunId && Number.isInteger(s.s) && r.shots !== undefined && s.s !== r.shots) {

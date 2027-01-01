@@ -63,11 +63,8 @@
           <button type="button" role="tab" id="tab-signup" aria-selected="false">Daftar</button>
         </div>
         <form id="auth-form">
-          <label id="nickname-field" class="hidden">Nama karakter
-            <input id="nickname" maxlength="24" autocomplete="nickname">
-          </label>
-          <label>Email
-            <input id="email" type="email" autocomplete="email" required>
+          <label>Username
+            <input id="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" required>
           </label>
           <label>Password
             <span class="password">
@@ -78,6 +75,7 @@
           <button id="auth-submit" class="primary" type="submit">Masuk ke kota</button>
         </form>
         <p id="auth-message" class="notice" role="status"></p>
+        <p id="auth-hint" class="auth-hint">Akun lama yang daftar pakai email: isi email itu di kolom username.</p>
       </div>
     </section>
 
